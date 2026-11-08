@@ -1,22 +1,35 @@
-import { contextBridge } from 'electron'
-import { electronAPI } from '@electron-toolkit/preload'
+import { contextBridge, ipcRenderer } from 'electron'
+import type { Stroke } from '../core/steno/keys'
+import type { DeviceStatus } from '../core/steno/source'
+import {
+  EVENT_STATUS,
+  EVENT_STROKE,
+  HANDLER_NAMES,
+  ipcChannel,
+  type LexichordApi,
+  type LexichordHandlers
+} from '../shared/api'
 
-// Custom APIs for renderer
-const api = {}
-
-// Use `contextBridge` APIs to expose Electron APIs to
-// renderer only if context isolation is enabled, otherwise
-// just add to the DOM global.
-if (process.contextIsolated) {
-  try {
-    contextBridge.exposeInMainWorld('electron', electronAPI)
-    contextBridge.exposeInMainWorld('api', api)
-  } catch (error) {
-    console.error(error)
+function subscribe<A extends unknown[]>(channel: string, cb: (...args: A) => void): () => void {
+  const listener = (_event: unknown, ...args: unknown[]): void => cb(...(args as A))
+  ipcRenderer.on(channel, listener)
+  return () => {
+    ipcRenderer.removeListener(channel, listener)
   }
-} else {
-  // @ts-ignore (define in dts)
-  window.electron = electronAPI
-  // @ts-ignore (define in dts)
-  window.api = api
 }
+
+const handlers = Object.fromEntries(
+  HANDLER_NAMES.map((name) => [
+    name,
+    (...args: unknown[]) => ipcRenderer.invoke(ipcChannel(name), ...args)
+  ])
+) as unknown as LexichordHandlers
+
+const api: LexichordApi = {
+  ...handlers,
+  onStroke: (cb: (stroke: Stroke) => void) => subscribe(EVENT_STROKE, cb),
+  onStatus: (cb: (status: DeviceStatus, detail?: string) => void) =>
+    subscribe(EVENT_STATUS, cb)
+}
+
+contextBridge.exposeInMainWorld('lexichord', api)

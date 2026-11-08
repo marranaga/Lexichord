@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
+import type { Entry, List } from '../../core/library/types'
 import type { Attempt, Card } from '../../core/quiz/session'
 import { schedule, type SrsState } from '../../core/srs/scheduler'
 import { formatOutline, parseOutline, parseStroke, type Outline } from '../../core/steno/keys'
@@ -22,19 +23,7 @@ export class LibraryError extends Error {
   }
 }
 
-export interface Entry {
-  id: number
-  word: string
-  /** The first outline is the preferred one. */
-  outlines: Outline[]
-  listIds: number[]
-  srs: SrsState | null
-}
-
-export interface List {
-  id: number
-  name: string
-}
+export type { Entry, List }
 
 interface EntryRow {
   id: number
