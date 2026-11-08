@@ -1,0 +1,239 @@
+import { describe, expect, it } from 'vitest'
+import { QuizSession, type Card, type SessionConfig } from '@core/quiz/session'
+
+const card = (entryId: number, word: string, ...outlines: string[][]): Card => ({
+  entryId,
+  word,
+  outlines
+})
+const A = card(1, 'cat', ['KAT'], ['KA', 'T'])
+const B = card(2, 'dog', ['TKOG'])
+const C = card(3, 'sun', ['SUPB'])
+const D = card(4, 'moon', ['PHAOPB'])
+const E = card(5, 'star', ['STAR'])
+
+function setup(cfg: Partial<SessionConfig> & Pick<SessionConfig, 'cards'>) {
+  const clock = { t: 0 }
+  const session = new QuizSession(
+    { mode: 'smart', length: 100, shuffle: false, ...cfg },
+    () => clock.t
+  )
+  return { session, clock }
+}
+
+/** Answers every remaining card correctly and returns the words in the order they appeared. */
+function drain(session: QuizSession): string[] {
+  const seen: string[] = []
+  for (let c = session.current(); c !== null; c = session.current()) {
+    seen.push(c.word)
+    session.feed(c.outlines[0][0])
+    if (c.outlines[0].length > 1) session.feed(c.outlines[0][1])
+  }
+  return seen
+}
+
+describe('QuizSession: answering', () => {
+  it('records one correct attempt with the elapsed time for a first-try answer', () => {
+    const { session, clock } = setup({ cards: [A, B] })
+    expect(session.current()).toBe(A)
+    clock.t = 800
+    expect(session.feed('KAT')).toBe('correct')
+    expect(session.attempts()).toEqual([
+      { entryId: 1, correct: true, revealed: false, elapsedMs: 800 }
+    ])
+    expect(session.current()).toBe(B)
+  })
+
+  it('accepts any listed outline and reports partial for the first stroke of a longer one', () => {
+    const { session } = setup({ cards: [A] })
+    expect(session.feed('KA')).toBe('partial')
+    expect(session.feed('T')).toBe('correct')
+  })
+
+  it('records a miss at the first wrong stroke and keeps the card until it is answered', () => {
+    const { session, clock } = setup({ cards: [A, B] })
+    clock.t = 300
+    expect(session.feed('TKOG')).toBe('wrong')
+    expect(session.attempts()).toEqual([
+      { entryId: 1, correct: false, revealed: false, elapsedMs: 300 }
+    ])
+    expect(session.current()).toBe(A)
+    expect(session.feed('TKOG')).toBe('wrong')
+    expect(session.attempts()).toHaveLength(1)
+    expect(session.feed('KAT')).toBe('correct')
+    expect(session.attempts()).toHaveLength(1)
+    expect(session.current()).toBe(B)
+  })
+
+  it('summarizes the session', () => {
+    const { session } = setup({ cards: [A, B, C], mode: 'sequential' })
+    session.feed('KAT') // cat: correct
+    session.reveal() // dog: revealed
+    session.feed('KAT') // sun: wrong
+    expect(session.summary()).toEqual({ total: 3, correct: 1, missed: 2, revealed: 1 })
+  })
+})
+
+describe('QuizSession: reveal', () => {
+  it('returns the preferred outline, counts as a miss, and moves on', () => {
+    const { session } = setup({ cards: [A, B] })
+    expect(session.reveal()).toEqual(['KAT'])
+    expect(session.attempts()).toEqual([
+      { entryId: 1, correct: false, revealed: true, elapsedMs: 0 }
+    ])
+    expect(session.current()).toBe(B)
+  })
+
+  it('adds no second attempt when the card was already missed', () => {
+    const { session } = setup({ cards: [A, B] })
+    session.feed('TKOG')
+    session.reveal()
+    expect(session.attempts()).toHaveLength(1)
+    expect(session.current()).toBe(B)
+  })
+
+  it('throws when there is no current card', () => {
+    const { session } = setup({ cards: [] })
+    expect(() => session.reveal()).toThrow()
+  })
+})
+
+describe('QuizSession: modes', () => {
+  it('smart mode brings a missed card back after three others and counts the retry', () => {
+    const { session } = setup({ cards: [A, B, C, D, E], mode: 'smart' })
+    session.feed('TKOG') // miss A
+    session.feed('KAT') // A answered; advances and re-queues it
+    expect(drain(session)).toEqual(['dog', 'sun', 'moon', 'cat', 'star'])
+    expect(session.attempts().filter((a) => a.entryId === 1)).toEqual([
+      expect.objectContaining({ correct: false }),
+      expect.objectContaining({ correct: true })
+    ])
+  })
+
+  it('smart mode puts a missed card at the end when fewer than three cards remain', () => {
+    const { session } = setup({ cards: [A, B], mode: 'smart' })
+    session.reveal()
+    expect(drain(session)).toEqual(['dog', 'cat'])
+  })
+
+  it('smart mode re-queues a revealed card', () => {
+    const { session } = setup({ cards: [A, B, C, D, E], mode: 'smart' })
+    session.reveal()
+    expect(drain(session)).toEqual(['dog', 'sun', 'moon', 'cat', 'star'])
+  })
+
+  it('sequential mode never repeats a missed card', () => {
+    const { session } = setup({ cards: [A, B, C], mode: 'sequential' })
+    session.feed('TKOG')
+    session.feed('KAT')
+    expect(drain(session)).toEqual(['dog', 'sun'])
+    expect(session.isFinished()).toBe(true)
+  })
+
+  it('timed mode finishes at the limit and ignores later strokes', () => {
+    const { session, clock } = setup({ cards: [A, B, C], mode: 'timed', timeLimitMs: 5000 })
+    clock.t = 4999
+    expect(session.feed('KAT')).toBe('correct')
+    clock.t = 5000
+    expect(session.isFinished()).toBe(true)
+    expect(session.current()).toBeNull()
+    expect(session.feed('TKOG')).toBe('ignored')
+    expect(session.attempts()).toHaveLength(1)
+  })
+
+  it('timed mode finishes early when the cards run out and never repeats a miss', () => {
+    const { session } = setup({ cards: [A, B], mode: 'timed', timeLimitMs: 60000 })
+    session.feed('TKOG')
+    session.feed('KAT')
+    session.feed('TKOG')
+    expect(session.isFinished()).toBe(true)
+  })
+})
+
+describe('QuizSession: pause and resume', () => {
+  it('ignores strokes while paused and excludes paused time from elapsed time', () => {
+    const { session, clock } = setup({ cards: [A, B] })
+    clock.t = 1000
+    session.pause()
+    clock.t = 9000
+    expect(session.feed('KAT')).toBe('ignored')
+    session.resume()
+    clock.t = 9500
+    session.feed('KAT')
+    expect(session.attempts()[0].elapsedMs).toBe(1500)
+  })
+
+  it('does not spend the timed-mode limit while paused', () => {
+    const { session, clock } = setup({ cards: [A, B], mode: 'timed', timeLimitMs: 2000 })
+    clock.t = 1000
+    session.pause()
+    clock.t = 60000
+    expect(session.isFinished()).toBe(false)
+    session.resume()
+    clock.t = 60999
+    expect(session.isFinished()).toBe(false)
+    clock.t = 61000
+    expect(session.isFinished()).toBe(true)
+  })
+
+  it('keeps the same card across a pause so a reconnect resumes where it left off', () => {
+    const { session } = setup({ cards: [A, B] })
+    session.pause()
+    session.resume()
+    expect(session.current()).toBe(A)
+    expect(session.attempts()).toHaveLength(0)
+  })
+
+  it('treats a double pause or a stray resume as harmless', () => {
+    const { session, clock } = setup({ cards: [A] })
+    session.resume()
+    clock.t = 100
+    session.pause()
+    clock.t = 200
+    session.pause()
+    clock.t = 400
+    session.resume()
+    expect(session.feed('KAT')).toBe('correct')
+    expect(session.attempts()[0].elapsedMs).toBe(100)
+  })
+})
+
+describe('QuizSession: setup', () => {
+  it('is finished immediately with no cards', () => {
+    const { session } = setup({ cards: [] })
+    expect(session.isFinished()).toBe(true)
+    expect(session.current()).toBeNull()
+    expect(session.feed('KAT')).toBe('ignored')
+  })
+
+  it('caps the session at the requested length', () => {
+    const { session } = setup({ cards: [A, B, C, D], length: 2, mode: 'sequential' })
+    expect(drain(session)).toEqual(['cat', 'dog'])
+  })
+
+  it('shuffles deterministically for a given rng and leaves order alone otherwise', () => {
+    const makeRng = () => {
+      let s = 7
+      return () => ((s = (s * 48271) % 2147483647) / 2147483647)
+    }
+    const shuffled = () =>
+      drain(
+        setup({ cards: [A, B, C, D, E], shuffle: true, rng: makeRng(), mode: 'sequential' })
+          .session
+      )
+    expect(shuffled()).toEqual(shuffled())
+    expect([...shuffled()].sort()).toEqual(['cat', 'dog', 'moon', 'star', 'sun'])
+    expect(shuffled()).not.toEqual(['cat', 'dog', 'sun', 'moon', 'star'])
+    expect(drain(setup({ cards: [A, B, C], mode: 'sequential' }).session)).toEqual([
+      'cat',
+      'dog',
+      'sun'
+    ])
+  })
+
+  it('ignores strokes after the session ends', () => {
+    const { session } = setup({ cards: [B], mode: 'sequential' })
+    session.feed('TKOG')
+    expect(session.feed('TKOG')).toBe('ignored')
+  })
+})
