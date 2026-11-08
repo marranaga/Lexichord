@@ -38,6 +38,44 @@ describe('schedule: correct answers', () => {
   })
 })
 
+describe('schedule: practising early', () => {
+  const notYetDue = (reps: number, intervalDays: number): SrsState => ({
+    ease: 2.5,
+    intervalDays,
+    reps,
+    dueAt: '2026-01-10T00:00:00.000Z'
+  })
+
+  it('does not lengthen the interval when a correct answer comes before the card is due', () => {
+    const prev = notYetDue(3, 15)
+    expect(schedule(prev, true, now)).toEqual(prev)
+  })
+
+  it('does not let repeated early practice push a card out of its schedule', () => {
+    let s: SrsState | null = notYetDue(2, 6)
+    for (let i = 0; i < 6; i++) s = schedule(s, true, now)
+    expect(s).toEqual(notYetDue(2, 6))
+  })
+
+  it('advances normally once the card is exactly due', () => {
+    const due = { ...notYetDue(2, 6), dueAt: now.toISOString() }
+    expect(schedule(due, true, now)).toMatchObject({ reps: 3, intervalDays: 15 })
+  })
+
+  it('still resets a card on a miss, even before it is due', () => {
+    expect(schedule(notYetDue(3, 15), false, now)).toMatchObject({
+      reps: 0,
+      intervalDays: 1,
+      ease: 2.3
+    })
+  })
+
+  it('does not count the retry after a miss as another review', () => {
+    const missed = schedule(state(2.5, 6, 2), false, now)
+    expect(schedule(missed, true, now)).toEqual(missed)
+  })
+})
+
 describe('schedule: misses', () => {
   it('resets reps, schedules for tomorrow, and lowers the ease by 0.2', () => {
     expect(schedule(state(2.5, 15, 3), false, now)).toEqual({

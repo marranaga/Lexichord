@@ -61,19 +61,42 @@ describe('importCsvText', () => {
       repo,
       'word,outlines,list\ncat,KAT,A\ncat,KAT,B\ndog,TKOG,\n'
     )
-    expect(summary).toEqual({ added: 2, skipped: 0, listsCreated: 2, errors: [] })
+    expect(summary).toEqual({ added: 2, skipped: 0, addedToLists: 0, listsCreated: 2, errors: [] })
     expect(snapshot(repo)).toEqual([
       { word: 'cat', outlines: [['KAT']], lists: ['A', 'B'] },
       { word: 'dog', outlines: [['TKOG']], lists: [] }
     ])
   })
 
-  it('skips words already in the library without changing them or creating their lists', () => {
+  it('leaves the outlines of words already in the library alone', () => {
     const repo = repoWith()
     repo.addEntry('cat', [['KA']])
-    const summary = importCsvText(repo, 'word,outlines,list\ncat,KAT,Brand new list\n')
-    expect(summary).toEqual({ added: 0, skipped: 1, listsCreated: 0, errors: [] })
+    const summary = importCsvText(repo, 'word,outlines,list\ncat,KAT,\n')
+    expect(summary).toEqual({ added: 0, skipped: 1, addedToLists: 0, listsCreated: 0, errors: [] })
     expect(snapshot(repo)).toEqual([{ word: 'cat', outlines: [['KA']], lists: [] }])
+  })
+
+  it('puts words you already have into the lists the file names, so a shared list arrives complete', () => {
+    const repo = repoWith()
+    const mine = repo.createList('Mine')
+    repo.addEntry('cat', [['KA']], [mine.id])
+    repo.addEntry('dog', [['TKOG']])
+    const summary = importCsvText(
+      repo,
+      'word,outlines,list\ncat,KAT,Week 3\ndog,TKOG,Week 3\nsun,SUPB,Week 3\n'
+    )
+    expect(summary).toEqual({
+      added: 1,
+      skipped: 2,
+      addedToLists: 2,
+      listsCreated: 1,
+      errors: []
+    })
+    expect(snapshot(repo)).toEqual([
+      { word: 'cat', outlines: [['KA']], lists: ['Mine', 'Week 3'] },
+      { word: 'dog', outlines: [['TKOG']], lists: ['Week 3'] },
+      { word: 'sun', outlines: [['SUPB']], lists: ['Week 3'] }
+    ])
   })
 
   it('reuses an existing list of the same name', () => {
@@ -93,7 +116,13 @@ describe('importCsvText', () => {
 
   it('does nothing for an empty file and explains a file with no header', () => {
     const repo = repoWith()
-    expect(importCsvText(repo, '')).toEqual({ added: 0, skipped: 0, listsCreated: 0, errors: [] })
+    expect(importCsvText(repo, '')).toEqual({
+      added: 0,
+      skipped: 0,
+      addedToLists: 0,
+      listsCreated: 0,
+      errors: []
+    })
     const bad = importCsvText(repo, 'cat,KAT\n')
     expect(bad.added).toBe(0)
     expect(bad.errors).toHaveLength(1)
@@ -103,7 +132,13 @@ describe('importCsvText', () => {
     const repo = repoWith()
     const text = 'word,outlines,list\ncat,KAT,A\ndog,TKOG,\n'
     importCsvText(repo, text)
-    expect(importCsvText(repo, text)).toEqual({ added: 0, skipped: 2, listsCreated: 0, errors: [] })
+    expect(importCsvText(repo, text)).toEqual({
+      added: 0,
+      skipped: 2,
+      addedToLists: 0,
+      listsCreated: 0,
+      errors: []
+    })
   })
 
   it('reproduces a library exactly after an export and an import into an empty one', () => {

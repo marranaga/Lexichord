@@ -19,13 +19,16 @@ Windows desktop app. Everything stays on your computer: no account, no network c
 ## Connect your steno machine
 
 Lexichord reads strokes straight from the machine's serial port using the **Gemini PR** protocol
-(9600 baud, 8N1). Most current writers (Luminex, Georgi, Polyglot, Uni) use it by default. To check
-yours, open Plover → **Configure → Machine**. TX Bolt and Stentura machines are not supported yet.
+(9600 baud, 8N1). Machines running QMK firmware (the Georgi, for example) can send it; professional
+writers vary, so check yours: open Plover → **Configure → Machine** and look for **Gemini PR**. TX Bolt
+and Stentura protocols are not supported yet.
 
 1. **Close Plover** (and anything else using the machine). Only one program can hold the port.
    If the port is held, Lexichord says so in the bar at the top.
 2. Plug the machine in, pick its port from **Steno machine port**, and wait for **Connected**.
    Lexichord remembers the port and reconnects by itself after you unplug and replug.
+3. The bar at the top shows the **last stroke** Lexichord received, and a wrong answer in a quiz says
+   what you stroked. If those do not match what you pressed, check the machine's protocol and settings.
 
 There is no on-screen keyboard fallback in this version: quizzes need a connected machine.
 
@@ -42,8 +45,9 @@ Group words into lists, and put a word in as many lists as you like.
 - **Sequential run**: one pass through the list, no repeats.
 - **Timed drill**: as many as you can before the clock runs out.
 
-"Only entries that are due" uses spaced repetition (an SM-2 style schedule): words you get right come
-back after longer gaps, and misses come back tomorrow. A **Reveal answer** counts as a miss. If the
+"Only entries that are due" uses spaced repetition (an SM-2 style schedule): words you get right when
+they are due come back after longer gaps, and misses come back tomorrow. Practising a word early does not
+push its next review further out. The timed drill and the results screen show how quickly you answered. A **Reveal answer** counts as a miss. If the
 machine disconnects mid-quiz, the quiz pauses on the same card and carries on when it reconnects.
 
 **Import and export.**
@@ -56,9 +60,9 @@ machine disconnects mid-quiz, the quiz pauses on the same card and carries on wh
   the,-T,Briefs
   ```
 
-  Importing adds words that are not in your library yet and leaves existing words alone, so importing
-  the same file twice changes nothing. CSV carries words, outlines, and lists, **not your quiz
-  progress**.
+  Importing adds words that are not in your library yet. Words you already have keep your outlines but
+  are put into the lists the file names, so a list a friend shares arrives complete. Importing the same
+  file twice changes nothing. CSV carries words, outlines, and lists, **not your quiz progress**.
 - *Plover dictionary*: **Import from a Plover dictionary** loads a Plover `.json` dictionary (usually
   `%LOCALAPPDATA%\plover\plover\main.json`), lets you search it or paste a list of words, and adds just
   those. Commands, suffixes, and similar non-word entries are left out, and each word's shortest

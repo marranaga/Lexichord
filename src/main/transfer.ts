@@ -28,8 +28,9 @@ interface WordGroup {
 }
 
 /**
- * Adds the words in CSV text that are not in the library yet. Words already there are left alone,
- * so importing the same file twice changes nothing the second time.
+ * Adds the words in CSV text that are not in the library yet. Words already there keep their own
+ * outlines, but are put into the lists the file names, so a list shared by a friend arrives complete.
+ * Importing the same file twice changes nothing the second time.
  */
 export function importCsvText(repo: LibraryRepo, text: string): ImportSummary {
   const { rows, errors } = parseCsv(text)
@@ -46,34 +47,49 @@ export function importCsvText(repo: LibraryRepo, text: string): ImportSummary {
     groups.set(row.word, group)
   }
 
-  const existingWords = new Set(repo.listEntries().map((e) => e.word))
+  const existingByWord = new Map(repo.listEntries().map((e) => [e.word, e]))
   const listIds = new Map(repo.listLists().map((l) => [l.name, l.id]))
   let added = 0
   let skipped = 0
+  let addedToLists = 0
   let listsCreated = 0
 
+  const idsFor = (names: string[]): number[] =>
+    names.map((name) => {
+      let id = listIds.get(name)
+      if (id === undefined) {
+        id = repo.createList(name).id
+        listIds.set(name, id)
+        listsCreated++
+      }
+      return id
+    })
+
   for (const [word, group] of groups) {
-    if (existingWords.has(word)) {
-      skipped++
-      continue
-    }
     try {
-      const ids = group.lists.map((name) => {
-        let id = listIds.get(name)
-        if (id === undefined) {
-          id = repo.createList(name).id
-          listIds.set(name, id)
-          listsCreated++
+      const existing = existingByWord.get(word)
+      if (existing) {
+        skipped++
+        const wanted = idsFor(group.lists).filter((id) => !existing.listIds.includes(id))
+        if (wanted.length > 0) {
+          repo.setMembership(existing.id, [...existing.listIds, ...wanted])
+          addedToLists++
         }
-        return id
-      })
-      repo.addEntry(word, group.outlines, ids)
-      added++
+      } else {
+        repo.addEntry(word, group.outlines, idsFor(group.lists))
+        added++
+      }
     } catch (error) {
       if (!(error instanceof LibraryError)) throw error
       errors.push({ line: group.line, message: error.message })
     }
   }
 
-  return { added, skipped, listsCreated, errors: errors.sort((a, b) => a.line - b.line) }
+  return {
+    added,
+    skipped,
+    addedToLists,
+    listsCreated,
+    errors: errors.sort((a, b) => a.line - b.line)
+  }
 }

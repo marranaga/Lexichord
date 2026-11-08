@@ -70,7 +70,27 @@ describe('QuizSession: answering', () => {
     session.feed('KAT') // cat: correct
     session.reveal() // dog: revealed
     session.feed('KAT') // sun: wrong
-    expect(session.summary()).toEqual({ total: 3, correct: 1, missed: 2, revealed: 1 })
+    expect(session.summary()).toEqual({
+      total: 3,
+      correct: 1,
+      missed: 2,
+      revealed: 1,
+      averageCorrectMs: 0
+    })
+  })
+
+  it('reports the average time of the correct answers only, and null when there are none', () => {
+    const { session, clock } = setup({ cards: [A, B, C], mode: 'sequential' })
+    expect(session.summary().averageCorrectMs).toBeNull()
+    clock.t = 1000
+    session.feed('KAT') // correct after 1000 ms
+    clock.t = 1500
+    session.feed('KAT') // wrong on dog at 500 ms into that card: a miss, not counted
+    clock.t = 4000
+    session.feed('TKOG') // dog finally correct (no new attempt: the miss was recorded)
+    clock.t = 7000
+    session.feed('SUPB') // sun correct after 3000 ms
+    expect(session.summary().averageCorrectMs).toBe(2000)
   })
 })
 

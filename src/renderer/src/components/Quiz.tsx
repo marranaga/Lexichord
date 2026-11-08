@@ -12,9 +12,12 @@ type Phase =
 
 const FEEDBACK = {
   correct: 'Correct!',
-  wrong: 'Not quite. Try again, or reveal the answer.',
   partial: 'Good, keep going.'
 } as const
+
+/** Echoing the wrong stroke lets a student tell a mis-stroke from a machine that sends the wrong thing. */
+const wrongFeedback = (stroke: string): string =>
+  `Not quite. You stroked ${stroke}. Try again, or reveal the answer.`
 
 function formatTime(ms: number): string {
   const seconds = Math.ceil(ms / 1000)
@@ -65,7 +68,7 @@ function QuizRunner({ session, onDone }: RunnerProps): React.JSX.Element {
     const offStroke = api.onStroke((stroke) => {
       const result = session.feed(stroke)
       if (result === 'ignored') return
-      setFeedback(FEEDBACK[result])
+      setFeedback(result === 'wrong' ? wrongFeedback(stroke) : FEEDBACK[result])
       afterAction()
     })
     const offStatus = api.onStatus((status) => {

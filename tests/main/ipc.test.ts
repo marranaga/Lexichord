@@ -107,6 +107,7 @@ describe('createHandlers', () => {
       value: {
         added: 1,
         skipped: 0,
+        addedToLists: 0,
         listsCreated: 1,
         errors: [{ line: 3, message: expect.stringContaining('"kat"') }]
       }

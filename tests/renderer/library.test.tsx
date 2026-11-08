@@ -190,6 +190,18 @@ describe('Library: CSV import and export', () => {
     expect(screen.getByRole('button', { name: 'Briefs' })).toBeInTheDocument()
   })
 
+  it('says when words you already had were added to the lists in the file', async () => {
+    t.close()
+    t = installApi({ files: { openText: async () => 'word,outlines,list\ncat,KAT,Briefs\n' } })
+    t.repo.addEntry('cat', [['KA']])
+    const user = userEvent.setup()
+    render(<Library />)
+    await user.click(await screen.findByRole('button', { name: 'Import CSV' }))
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Imported 0 entries; created 1 list; skipped 1 already in your library (1 added to lists).'
+    )
+  })
+
   it('says nothing when the import dialog is cancelled', async () => {
     const user = userEvent.setup()
     render(<Library />)
@@ -260,6 +272,17 @@ describe('DeviceBar', () => {
     render(<DeviceBar />)
     expect(await screen.findByRole('alert')).toHaveTextContent('Close Plover')
     expect(screen.getByRole('status')).toHaveTextContent('Port busy')
+  })
+
+  it('shows the last stroke received, so a student can see what the machine sent', async () => {
+    render(<DeviceBar />)
+    await screen.findByRole('status')
+    const readout = screen.getByText(/Last stroke:/)
+    expect(readout).toHaveTextContent('Last stroke: none yet')
+    act(() => t.emitStroke('KAT'))
+    expect(readout).toHaveTextContent('Last stroke: KAT')
+    act(() => t.emitStroke('*'))
+    expect(readout).toHaveTextContent('Last stroke: *')
   })
 
   it('updates the status as the machine connects and disconnects', async () => {

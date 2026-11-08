@@ -114,13 +114,22 @@ export class QuizSession {
     return this.log
   }
 
-  summary(): { total: number; correct: number; missed: number; revealed: number } {
-    const correct = this.log.filter((a) => a.correct).length
+  summary(): {
+    total: number
+    correct: number
+    missed: number
+    revealed: number
+    /** Mean time to a correct answer in ms (paused time excluded), or null if none were correct. */
+    averageCorrectMs: number | null
+  } {
+    const right = this.log.filter((a) => a.correct)
+    const elapsed = right.reduce((sum, a) => sum + a.elapsedMs, 0)
     return {
       total: this.log.length,
-      correct,
-      missed: this.log.length - correct,
-      revealed: this.log.filter((a) => a.revealed).length
+      correct: right.length,
+      missed: this.log.length - right.length,
+      revealed: this.log.filter((a) => a.revealed).length,
+      averageCorrectMs: right.length === 0 ? null : elapsed / right.length
     }
   }
 

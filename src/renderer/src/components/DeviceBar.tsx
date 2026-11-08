@@ -16,6 +16,7 @@ export function DeviceBar(): React.JSX.Element {
   const [status, setStatus] = useState<DeviceStatus>('disconnected')
   const [detail, setDetail] = useState<string | undefined>()
   const [error, setError] = useState<string | null>(null)
+  const [lastStroke, setLastStroke] = useState<string | null>(null)
 
   const loadPorts = useCallback(async () => {
     const result = await window.lexichord.devicePorts()
@@ -36,9 +37,11 @@ export function DeviceBar(): React.JSX.Element {
       setStatus(next)
       setDetail(nextDetail)
     })
+    const offStroke = window.lexichord.onStroke(setLastStroke)
     return () => {
       live = false
       off()
+      offStroke()
     }
   }, [loadPorts])
 
@@ -71,6 +74,9 @@ export function DeviceBar(): React.JSX.Element {
       </button>
       <span role="status" className={`status status-${status}`}>
         {STATUS_LABEL[status]}
+      </span>
+      <span className="last-stroke">
+        Last stroke: <code>{lastStroke ?? 'none yet'}</code>
       </span>
       {problem && <p role="alert">{problem}</p>}
     </header>

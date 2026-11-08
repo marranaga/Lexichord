@@ -13,7 +13,10 @@ const plural = (n: number, one: string, many: string): string => `${n} ${n === 1
 function describeImport(summary: ImportSummary): string {
   const parts = [`Imported ${plural(summary.added, 'entry', 'entries')}`]
   if (summary.listsCreated > 0) parts.push(`created ${plural(summary.listsCreated, 'list', 'lists')}`)
-  if (summary.skipped > 0) parts.push(`skipped ${summary.skipped} already in your library`)
+  if (summary.skipped > 0) {
+    const toLists = summary.addedToLists > 0 ? ` (${summary.addedToLists} added to lists)` : ''
+    parts.push(`skipped ${summary.skipped} already in your library${toLists}`)
+  }
   return `${parts.join('; ')}.`
 }
 

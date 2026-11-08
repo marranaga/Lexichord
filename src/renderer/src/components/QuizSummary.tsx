@@ -1,5 +1,11 @@
 interface Props {
-  summary: { total: number; correct: number; missed: number; revealed: number }
+  summary: {
+    total: number
+    correct: number
+    missed: number
+    revealed: number
+    averageCorrectMs: number | null
+  }
   onNewSession: () => void
 }
 
@@ -14,6 +20,9 @@ export function QuizSummary({ summary, onNewSession }: Props): React.JSX.Element
         <li>Missed: {summary.missed}</li>
         <li>Revealed: {summary.revealed}</li>
         <li>Accuracy: {accuracy}%</li>
+        {summary.averageCorrectMs !== null && (
+          <li>Average time per correct word: {(summary.averageCorrectMs / 1000).toFixed(1)} s</li>
+        )}
       </ul>
       <button type="button" onClick={onNewSession}>
         New session

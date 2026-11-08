@@ -69,6 +69,15 @@ describe('Quiz: answering', () => {
     expect(word('cat')).toBeInTheDocument()
   })
 
+  it('shows what was stroked when it was wrong, so a mis-stroke can be told from a bad connection', async () => {
+    const user = userEvent.setup()
+    render(<Quiz />)
+    await start(user, { mode: 'sequential' })
+    await screen.findByRole('heading', { name: 'cat' })
+    await stroke('TKOG')
+    expect(screen.getByRole('status')).toHaveTextContent('You stroked TKOG')
+  })
+
   it('reveals the preferred outline, counts it as a miss, and moves on', async () => {
     const user = userEvent.setup()
     const record = vi.spyOn(t.api, 'recordAttempt')
@@ -222,6 +231,7 @@ describe('Quiz: summary and timing', () => {
     expect(screen.getByText('Missed: 1')).toBeInTheDocument()
     expect(screen.getByText('Revealed: 1')).toBeInTheDocument()
     expect(screen.getByText('Accuracy: 67%')).toBeInTheDocument()
+    expect(screen.getByText(/^Average time per correct word: \d+\.\d s$/)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'New session' }))
     expect(screen.getByRole('button', { name: 'Start quiz' })).toBeInTheDocument()
   })

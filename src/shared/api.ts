@@ -21,8 +21,10 @@ export interface DeviceState {
 /** What an import did. `errors` are rows that could not be read, with their line numbers. */
 export interface ImportSummary {
   added: number
-  /** Words that were already in the library and were left untouched. */
+  /** Words that were already in the library; their outlines are left as they were. */
   skipped: number
+  /** Of those, how many were put into a list named in the file. */
+  addedToLists: number
   listsCreated: number
   errors: { line: number; message: string }[]
 }
