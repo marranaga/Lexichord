@@ -1,0 +1,20 @@
+[
+  { "name": "KAT", "bytes": [128, 8, 32, 0, 4, 0], "strokes": ["KAT"] },
+  { "name": "star", "bytes": [128, 0, 8, 0, 0, 0], "strokes": ["*"] },
+  { "name": "number bar + S1 shows as digit", "bytes": [160, 64, 0, 0, 0, 0], "strokes": ["1"] },
+  { "name": "S2 is the same key as S1", "bytes": [128, 32, 0, 0, 0, 0], "strokes": ["S"] },
+  { "name": "right-side T only", "bytes": [128, 0, 0, 0, 4, 0], "strokes": ["-T"] },
+  {
+    "name": "every key except the number bar",
+    "bytes": [128, 127, 124, 63, 127, 1],
+    "strokes": ["STKPWHRAO*EUFRPBLGTSDZ"]
+  },
+  {
+    "name": "every key with the number bar",
+    "bytes": [191, 127, 124, 63, 127, 127],
+    "strokes": ["12K3W4R50*EU6R7B8G9SDZ"]
+  },
+  { "name": "Fn only", "bytes": [192, 0, 0, 0, 0, 0], "strokes": [] },
+  { "name": "no keys down", "bytes": [128, 0, 0, 0, 0, 0], "strokes": [] },
+  { "name": "reserved and power bits only", "bytes": [128, 0, 3, 64, 0, 0], "strokes": [] }
+]
