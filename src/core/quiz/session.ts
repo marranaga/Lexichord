@@ -104,6 +104,12 @@ export class QuizSession {
     return this.timedOut || this.queue.length === 0
   }
 
+  /** Milliseconds left in a timed drill, or null when the mode has no time limit. */
+  timeLeftMs(): number | null {
+    if (this.config.mode !== 'timed' || this.config.timeLimitMs === undefined) return null
+    return Math.max(0, this.config.timeLimitMs - this.activeMs())
+  }
+
   attempts(): readonly Attempt[] {
     return this.log
   }

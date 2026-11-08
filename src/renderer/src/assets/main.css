@@ -166,6 +166,64 @@ fieldset {
   color: var(--warn);
 }
 
+.main-nav {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem 0;
+}
+
+.main-nav [aria-current='page'] {
+  background: var(--accent);
+  color: var(--accent-text);
+  border-color: var(--accent);
+  font-weight: 700;
+}
+
+.quiz-setup,
+.quiz-run,
+.quiz-summary {
+  max-width: 36rem;
+  margin: 1.5rem auto;
+  padding: 1rem;
+}
+
+.quiz-setup select,
+.quiz-setup input:not([type='checkbox']) {
+  display: block;
+}
+
+.quiz-setup button[type='submit'] {
+  margin-top: 1rem;
+}
+
+.quiz-progress {
+  color: var(--muted);
+  margin: 0;
+}
+
+.prompt-word {
+  font-size: 3rem;
+  line-height: 1.1;
+  margin: 0.25rem 0 1rem;
+}
+
+.feedback {
+  min-height: 2rem;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.quiz-run button {
+  margin-right: 0.5rem;
+  margin-top: 1rem;
+}
+
+.quiz-summary ul {
+  list-style: none;
+  padding: 0;
+  font-size: 1.1rem;
+}
+
 .library {
   display: grid;
   grid-template-columns: minmax(12rem, 16rem) 1fr;

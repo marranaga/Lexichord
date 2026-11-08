@@ -198,6 +198,30 @@ describe('QuizSession: pause and resume', () => {
   })
 })
 
+describe('QuizSession: time left', () => {
+  it('counts down the timed-mode limit, never below zero', () => {
+    const { session, clock } = setup({ cards: [A, B], mode: 'timed', timeLimitMs: 5000 })
+    expect(session.timeLeftMs()).toBe(5000)
+    clock.t = 1200
+    expect(session.timeLeftMs()).toBe(3800)
+    clock.t = 9000
+    expect(session.timeLeftMs()).toBe(0)
+  })
+
+  it('does not count paused time', () => {
+    const { session, clock } = setup({ cards: [A, B], mode: 'timed', timeLimitMs: 5000 })
+    clock.t = 1000
+    session.pause()
+    clock.t = 4000
+    expect(session.timeLeftMs()).toBe(4000)
+  })
+
+  it('is null when the mode has no time limit', () => {
+    expect(setup({ cards: [A], mode: 'smart' }).session.timeLeftMs()).toBeNull()
+    expect(setup({ cards: [A], mode: 'sequential', timeLimitMs: 5000 }).session.timeLeftMs()).toBeNull()
+  })
+})
+
 describe('QuizSession: setup', () => {
   it('is finished immediately with no cards', () => {
     const { session } = setup({ cards: [] })
