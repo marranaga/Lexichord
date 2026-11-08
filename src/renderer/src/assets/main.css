@@ -264,6 +264,18 @@ fieldset {
   margin-top: 1rem;
 }
 
+.toolbar {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+[role='status'] {
+  margin: 0.5rem 0;
+  color: var(--ok);
+  font-weight: 600;
+}
+
 .entry-form {
   background: var(--surface);
   border-radius: 8px;

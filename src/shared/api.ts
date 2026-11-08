@@ -17,6 +17,15 @@ export interface DeviceState {
   detail?: string
 }
 
+/** What an import did. `errors` are rows that could not be read, with their line numbers. */
+export interface ImportSummary {
+  added: number
+  /** Words that were already in the library and were left untouched. */
+  skipped: number
+  listsCreated: number
+  errors: { line: number; message: string }[]
+}
+
 export interface EntryPatch {
   word?: string
   outlines?: Outline[]
@@ -34,6 +43,10 @@ export interface LexichordHandlers {
   setMembership(entryId: number, listIds: number[]): Promise<Result<void>>
   cardsForQuiz(listId: number | null, onlyDue: boolean, limit: number): Promise<Result<Card[]>>
   recordAttempt(attempt: Attempt): Promise<Result<void>>
+  /** Opens a file dialog and imports the chosen CSV; the value is null if the user cancels. */
+  importCsvFile(): Promise<Result<ImportSummary | null>>
+  /** Saves a list (or the whole library for null) as CSV through a save dialog. */
+  exportCsvFile(listId: number | null): Promise<Result<{ saved: boolean }>>
   devicePorts(): Promise<Result<PortInfo[]>>
   deviceState(): Promise<Result<DeviceState>>
   deviceSelect(path: string): Promise<Result<void>>
@@ -58,6 +71,8 @@ const HANDLER_SET: Record<keyof LexichordHandlers, true> = {
   setMembership: true,
   cardsForQuiz: true,
   recordAttempt: true,
+  importCsvFile: true,
+  exportCsvFile: true,
   devicePorts: true,
   deviceState: true,
   deviceSelect: true

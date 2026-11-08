@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { DeviceController } from '../../src/main/ipc'
+import type { DeviceController, FileDialogs } from '../../src/main/ipc'
 import { createHandlers } from '../../src/main/ipc'
 import { LibraryRepo } from '../../src/main/db/repo'
 import { openDatabase } from '../../src/main/db/schema'
@@ -17,7 +17,11 @@ function setup(now = new Date('2026-01-01T00:00:00.000Z')) {
     state: vi.fn(() => ({ path: 'COM3', status: 'connected' as const })),
     select: vi.fn(async () => undefined)
   }
-  return { repo, device, handlers: createHandlers({ repo, device, now: () => now }) }
+  const files: FileDialogs = {
+    openText: vi.fn(async () => null),
+    saveText: vi.fn(async () => true)
+  }
+  return { repo, device, files, handlers: createHandlers({ repo, device, files, now: () => now }) }
 }
 
 /** What the renderer actually receives: structured-clone-safe plain data. */
@@ -91,6 +95,61 @@ describe('createHandlers', () => {
     })
     expect(await handlers.deviceSelect('COM4')).toEqual({ ok: true, value: undefined })
     expect(device.select).toHaveBeenCalledWith('COM4')
+  })
+
+  it('imports the CSV file chosen in the dialog and reports what happened', async () => {
+    const { files, handlers, repo } = setup()
+    vi.mocked(files.openText).mockResolvedValueOnce('word,outlines,list\ncat,KAT,A\ndog,kat,\n')
+    const result = await handlers.importCsvFile()
+    expect(result).toEqual({
+      ok: true,
+      value: {
+        added: 1,
+        skipped: 0,
+        listsCreated: 1,
+        errors: [{ line: 3, message: expect.stringContaining('"kat"') }]
+      }
+    })
+    expect(repo.listEntries().map((e) => e.word)).toEqual(['cat'])
+  })
+
+  it('returns null from an import the user cancelled, changing nothing', async () => {
+    const { handlers, repo } = setup()
+    expect(await handlers.importCsvFile()).toEqual({ ok: true, value: null })
+    expect(repo.listEntries()).toEqual([])
+  })
+
+  it('exports the whole library under a default name and reports it was saved', async () => {
+    const { files, handlers, repo } = setup()
+    repo.addEntry('cat', [['KAT']])
+    expect(await handlers.exportCsvFile(null)).toEqual({ ok: true, value: { saved: true } })
+    expect(files.saveText).toHaveBeenCalledWith(
+      'lexichord-library.csv',
+      expect.stringContaining('cat,KAT,')
+    )
+  })
+
+  it('names a list export after the list, with filename-safe characters', async () => {
+    const { files, handlers, repo } = setup()
+    const list = repo.createList('Theory ch. 3 / drills')
+    repo.addEntry('cat', [['KAT']], [list.id])
+    await handlers.exportCsvFile(list.id)
+    expect(files.saveText).toHaveBeenCalledWith(
+      'lexichord-Theory-ch.-3-drills.csv',
+      expect.stringContaining('cat,KAT,Theory ch. 3 / drills')
+    )
+  })
+
+  it('reports saved: false when the save dialog is cancelled', async () => {
+    const { files, handlers } = setup()
+    vi.mocked(files.saveText).mockResolvedValueOnce(false)
+    expect(await handlers.exportCsvFile(null)).toEqual({ ok: true, value: { saved: false } })
+  })
+
+  it('fails an export of a list that no longer exists without opening a dialog', async () => {
+    const { files, handlers } = setup()
+    expect(await handlers.exportCsvFile(42)).toMatchObject({ ok: false, code: 'not_found' })
+    expect(files.saveText).not.toHaveBeenCalled()
   })
 
   it('reports a device failure as a failed result carrying its code', async () => {

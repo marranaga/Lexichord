@@ -1,8 +1,20 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { Entry, List } from '@core/library/types'
+import type { ImportSummary } from '../../../shared/api'
 import { EntryForm } from './EntryForm'
 import { EntryList } from './EntryList'
 import { ListsPanel } from './ListsPanel'
+
+const MAX_SHOWN_IMPORT_ERRORS = 10
+
+const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
+
+function describeImport(summary: ImportSummary): string {
+  const parts = [`Imported ${plural(summary.added, 'entry', 'entries')}`]
+  if (summary.listsCreated > 0) parts.push(`created ${plural(summary.listsCreated, 'list', 'lists')}`)
+  if (summary.skipped > 0) parts.push(`skipped ${summary.skipped} already in your library`)
+  return `${parts.join('; ')}.`
+}
 
 export function Library(): React.JSX.Element {
   const [entries, setEntries] = useState<Entry[]>([])
@@ -10,6 +22,8 @@ export function Library(): React.JSX.Element {
   const [selectedListId, setSelectedListId] = useState<number | null>(null)
   const [editing, setEditing] = useState<Entry | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [importErrors, setImportErrors] = useState<ImportSummary['errors']>([])
 
   const reload = useCallback(async () => {
     const [entryResult, listResult] = await Promise.all([
@@ -35,6 +49,29 @@ export function Library(): React.JSX.Element {
     await reload()
   }
 
+  function clearMessages(): void {
+    setError(null)
+    setNotice(null)
+    setImportErrors([])
+  }
+
+  async function importCsv(): Promise<void> {
+    clearMessages()
+    const result = await window.lexichord.importCsvFile()
+    if (!result.ok) return setError(result.message)
+    if (result.value === null) return // the user cancelled the dialog
+    setNotice(describeImport(result.value))
+    setImportErrors(result.value.errors)
+    await reload()
+  }
+
+  async function exportCsv(): Promise<void> {
+    clearMessages()
+    const result = await window.lexichord.exportCsvFile(selected ? selected.id : null)
+    if (!result.ok) return setError(result.message)
+    if (result.value.saved) setNotice('Saved the CSV file.')
+  }
+
   return (
     <div className="library">
       <ListsPanel
@@ -45,7 +82,31 @@ export function Library(): React.JSX.Element {
       />
       <main>
         <h2>{selected ? selected.name : 'All entries'}</h2>
+        <div className="toolbar">
+          <button type="button" onClick={() => void importCsv()}>
+            Import CSV
+          </button>
+          <button type="button" onClick={() => void exportCsv()}>
+            Export CSV
+          </button>
+        </div>
+        {notice && <p role="status">{notice}</p>}
         {error && <p role="alert">{error}</p>}
+        {importErrors.length > 0 && (
+          <div role="alert">
+            <p>{plural(importErrors.length, 'row', 'rows')} could not be imported:</p>
+            <ul>
+              {importErrors.slice(0, MAX_SHOWN_IMPORT_ERRORS).map((e, i) => (
+                <li key={i}>
+                  Line {e.line}: {e.message}
+                </li>
+              ))}
+            </ul>
+            {importErrors.length > MAX_SHOWN_IMPORT_ERRORS && (
+              <p>…and {importErrors.length - MAX_SHOWN_IMPORT_ERRORS} more.</p>
+            )}
+          </div>
+        )}
         <EntryForm
           key={editing?.id ?? 'new'}
           lists={lists}

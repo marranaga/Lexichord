@@ -167,6 +167,89 @@ describe('Library: lists', () => {
   })
 })
 
+describe('Library: CSV import and export', () => {
+  const FILE =
+    'word,outlines,list\ncat,KAT,Briefs\ndog,TKOG,\nbad,kat,\nsun,SUPB,\n'
+
+  it('imports a CSV and reports what was added, created, skipped, and unreadable', async () => {
+    t.close()
+    t = installApi({ files: { openText: async () => FILE } })
+    t.repo.addEntry('sun', [['SUPB']])
+    const user = userEvent.setup()
+    render(<Library />)
+    await user.click(await screen.findByRole('button', { name: 'Import CSV' }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Imported 2 entries; created 1 list; skipped 1 already in your library.'
+    )
+    const alert = screen.getByRole('alert')
+    expect(alert).toHaveTextContent('1 row could not be imported')
+    expect(alert).toHaveTextContent('Line 4')
+    expect(alert).toHaveTextContent('"kat"')
+    expect(await screen.findByRole('list', { name: 'Outlines for cat' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Briefs' })).toBeInTheDocument()
+  })
+
+  it('says nothing when the import dialog is cancelled', async () => {
+    const user = userEvent.setup()
+    render(<Library />)
+    await user.click(await screen.findByRole('button', { name: 'Import CSV' }))
+    expect(t.files.openText).toHaveBeenCalled()
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('shows why an import failed, for example a file that is too large', async () => {
+    t.close()
+    t = installApi({
+      files: {
+        openText: async () => {
+          throw Object.assign(new Error('That file is too large to import.'), {
+            code: 'file_too_large'
+          })
+        }
+      }
+    })
+    const user = userEvent.setup()
+    render(<Library />)
+    await user.click(await screen.findByRole('button', { name: 'Import CSV' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('That file is too large to import.')
+  })
+
+  it('exports the selected list, or the whole library when none is selected', async () => {
+    const user = userEvent.setup()
+    const list = t.repo.createList('Briefs')
+    t.repo.addEntry('cat', [['KAT']], [list.id])
+    t.repo.addEntry('dog', [['TKOG']])
+    render(<Library />)
+    await user.click(await screen.findByRole('button', { name: 'Export CSV' }))
+    expect(t.files.saveText).toHaveBeenLastCalledWith(
+      'lexichord-library.csv',
+      expect.stringContaining('dog,TKOG,')
+    )
+    expect(await screen.findByRole('status')).toHaveTextContent('Saved the CSV file.')
+
+    await user.click(screen.getByRole('button', { name: 'Briefs' }))
+    await user.click(screen.getByRole('button', { name: 'Export CSV' }))
+    await vi.waitFor(() =>
+      expect(t.files.saveText).toHaveBeenLastCalledWith(
+        'lexichord-Briefs.csv',
+        expect.not.stringContaining('dog')
+      )
+    )
+  })
+
+  it('does not claim a save when the save dialog is cancelled', async () => {
+    t.close()
+    t = installApi({ files: { saveText: async () => false } })
+    const user = userEvent.setup()
+    render(<Library />)
+    await user.click(await screen.findByRole('button', { name: 'Export CSV' }))
+    await vi.waitFor(() => expect(t.files.saveText).toHaveBeenCalled())
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+})
+
 describe('DeviceBar', () => {
   it('announces a busy port with the hint to close Plover', async () => {
     t.close()

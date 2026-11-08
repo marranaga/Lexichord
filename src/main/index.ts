@@ -1,4 +1,5 @@
-import { app, BrowserWindow, ipcMain } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain } from 'electron'
+import { readFile, stat, writeFile } from 'node:fs/promises'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
@@ -6,7 +7,7 @@ import { EVENT_STATUS, EVENT_STROKE } from '../shared/api'
 import { LibraryRepo } from './db/repo'
 import { openDatabase } from './db/schema'
 import { DeviceManager } from './device'
-import { createHandlers, registerIpc } from './ipc'
+import { createHandlers, registerIpc, type FileDialogs } from './ipc'
 import { listPorts, openSerialPort, SerialStrokeSource } from './serial/serialSource'
 
 function createWindow(): void {
@@ -40,6 +41,37 @@ function createWindow(): void {
   }
 }
 
+const MAX_IMPORT_BYTES = 20 * 1024 * 1024
+const CSV_FILTERS = [{ name: 'CSV files', extensions: ['csv'] }]
+
+const fileDialogs: FileDialogs = {
+  async openText() {
+    const options = { properties: ['openFile' as const], filters: CSV_FILTERS }
+    const window = BrowserWindow.getFocusedWindow()
+    const picked = window
+      ? await dialog.showOpenDialog(window, options)
+      : await dialog.showOpenDialog(options)
+    const path = picked.filePaths[0]
+    if (picked.canceled || !path) return null
+    if ((await stat(path)).size > MAX_IMPORT_BYTES) {
+      throw Object.assign(new Error('That file is too large to import (the limit is 20 MB).'), {
+        code: 'file_too_large'
+      })
+    }
+    return readFile(path, 'utf8')
+  },
+  async saveText(defaultName, text) {
+    const options = { defaultPath: defaultName, filters: CSV_FILTERS }
+    const window = BrowserWindow.getFocusedWindow()
+    const chosen = window
+      ? await dialog.showSaveDialog(window, options)
+      : await dialog.showSaveDialog(options)
+    if (chosen.canceled || !chosen.filePath) return false
+    await writeFile(chosen.filePath, text, 'utf8')
+    return true
+  }
+}
+
 function broadcast(channel: string, ...args: unknown[]): void {
   BrowserWindow.getAllWindows().forEach((window) => window.webContents.send(channel, ...args))
 }
@@ -56,7 +88,10 @@ app.whenReady().then(() => {
   })
   device.onStroke((stroke) => broadcast(EVENT_STROKE, stroke))
   device.onStatus((status, detail) => broadcast(EVENT_STATUS, status, detail))
-  registerIpc(ipcMain, createHandlers({ repo, device, now: () => new Date() }))
+  registerIpc(
+    ipcMain,
+    createHandlers({ repo, device, files: fileDialogs, now: () => new Date() })
+  )
 
   // Default open or close DevTools by F12 in development
   // and ignore CommandOrControl + R in production.

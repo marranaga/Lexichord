@@ -8,6 +8,7 @@ import {
   type Result
 } from '../shared/api'
 import type { LibraryRepo } from './db/repo'
+import { exportCsvText, importCsvText } from './transfer'
 
 export interface DeviceController {
   ports(): Promise<PortInfo[]>
@@ -15,10 +16,25 @@ export interface DeviceController {
   select(path: string): Promise<void>
 }
 
+/** Native file dialogs, injected so the handlers can be tested without Electron. */
+export interface FileDialogs {
+  /** Lets the user pick a file and returns its text, or null if they cancel. */
+  openText(): Promise<string | null>
+  /** Lets the user choose where to save; resolves false if they cancel. */
+  saveText(defaultName: string, text: string): Promise<boolean>
+}
+
 export interface IpcDeps {
   repo: LibraryRepo
   device: DeviceController
+  files: FileDialogs
   now: () => Date
+}
+
+function exportFileName(listName: string | null): string {
+  if (listName === null) return 'lexichord-library.csv'
+  const safe = listName.replace(/[^\p{L}\p{N}._-]+/gu, '-').replace(/^-+|-+$/g, '')
+  return `lexichord-${safe || 'list'}.csv`
 }
 
 // Domain errors carry lower_snake codes (duplicate_word, invalid_port); Node system errors are
@@ -37,7 +53,7 @@ async function guard<T>(fn: () => T | Promise<T>): Promise<Result<T>> {
   }
 }
 
-export function createHandlers({ repo, device, now }: IpcDeps): LexichordHandlers {
+export function createHandlers({ repo, device, files, now }: IpcDeps): LexichordHandlers {
   return {
     addEntry: (word, outlines, listIds) => guard(() => repo.addEntry(word, outlines, listIds)),
     updateEntry: (id, patch) => guard(() => repo.updateEntry(id, patch)),
@@ -51,6 +67,17 @@ export function createHandlers({ repo, device, now }: IpcDeps): LexichordHandler
     cardsForQuiz: (listId, onlyDue, limit) =>
       guard(() => repo.cardsForQuiz(listId, now(), onlyDue, limit)),
     recordAttempt: (attempt) => guard(() => repo.recordAttempt(attempt, now())),
+    importCsvFile: () =>
+      guard(async () => {
+        const text = await files.openText()
+        return text === null ? null : importCsvText(repo, text)
+      }),
+    exportCsvFile: (listId) =>
+      guard(async () => {
+        const csv = exportCsvText(repo, listId) // fails first if the list is gone
+        const listName = repo.listLists().find((l) => l.id === listId)?.name ?? null
+        return { saved: await files.saveText(exportFileName(listName), csv) }
+      }),
     devicePorts: () => guard(() => device.ports()),
     deviceState: () => guard(() => device.state()),
     deviceSelect: (path) => guard(() => device.select(path))
