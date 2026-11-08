@@ -38,6 +38,7 @@ export function installApi(
   }
   const files: FileDialogs = {
     openText: vi.fn(options.files?.openText ?? (async () => null)),
+    openJson: vi.fn(options.files?.openJson ?? (async () => null)),
     saveText: vi.fn(options.files?.saveText ?? (async () => true))
   }
   const handlers = createHandlers({

@@ -276,6 +276,34 @@ fieldset {
   font-weight: 600;
 }
 
+.plover-import {
+  background: var(--surface);
+  border-radius: 8px;
+  padding: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.search-results {
+  list-style: none;
+  margin: 0.5rem 0;
+  padding: 0;
+}
+
+.search-results li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 1rem;
+  padding: 0.35rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.search-results .outlines {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+}
+
 .entry-form {
   background: var(--surface);
   border-radius: 8px;

@@ -8,6 +8,7 @@ import {
   type Result
 } from '../shared/api'
 import type { LibraryRepo } from './db/repo'
+import { DictionaryService } from './dictionary'
 import { exportCsvText, importCsvText } from './transfer'
 
 export interface DeviceController {
@@ -20,6 +21,8 @@ export interface DeviceController {
 export interface FileDialogs {
   /** Lets the user pick a file and returns its text, or null if they cancel. */
   openText(): Promise<string | null>
+  /** Lets the user pick a JSON file and returns its name and text, or null if they cancel. */
+  openJson(): Promise<{ name: string; text: string } | null>
   /** Lets the user choose where to save; resolves false if they cancel. */
   saveText(defaultName: string, text: string): Promise<boolean>
 }
@@ -54,6 +57,7 @@ async function guard<T>(fn: () => T | Promise<T>): Promise<Result<T>> {
 }
 
 export function createHandlers({ repo, device, files, now }: IpcDeps): LexichordHandlers {
+  const dictionary = new DictionaryService(repo)
   return {
     addEntry: (word, outlines, listIds) => guard(() => repo.addEntry(word, outlines, listIds)),
     updateEntry: (id, patch) => guard(() => repo.updateEntry(id, patch)),
@@ -78,6 +82,13 @@ export function createHandlers({ repo, device, files, now }: IpcDeps): Lexichord
         const listName = repo.listLists().find((l) => l.id === listId)?.name ?? null
         return { saved: await files.saveText(exportFileName(listName), csv) }
       }),
+    ploverLoad: () =>
+      guard(async () => {
+        const file = await files.openJson()
+        return file === null ? null : dictionary.load(file.name, file.text)
+      }),
+    ploverSearch: (query, limit) => guard(() => dictionary.search(query, limit)),
+    ploverAddWords: (words, listId) => guard(() => dictionary.addWords(words, listId)),
     devicePorts: () => guard(() => device.ports()),
     deviceState: () => guard(() => device.state()),
     deviceSelect: (path) => guard(() => device.select(path))

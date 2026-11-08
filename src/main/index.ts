@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain } from 'electron'
 import { readFile, stat, writeFile } from 'node:fs/promises'
-import { join } from 'path'
+import { basename, join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { EVENT_STATUS, EVENT_STROKE } from '../shared/api'
@@ -41,24 +41,38 @@ function createWindow(): void {
   }
 }
 
-const MAX_IMPORT_BYTES = 20 * 1024 * 1024
+const MAX_CSV_BYTES = 20 * 1024 * 1024
+const MAX_DICTIONARY_BYTES = 100 * 1024 * 1024
 const CSV_FILTERS = [{ name: 'CSV files', extensions: ['csv'] }]
+const JSON_FILTERS = [{ name: 'Plover dictionaries (JSON)', extensions: ['json'] }]
+
+/** Shows an open dialog and reads the chosen file as text, or returns null if the user cancels. */
+async function pickAndRead(
+  filters: Electron.FileFilter[],
+  maxBytes: number
+): Promise<{ name: string; text: string } | null> {
+  const options = { properties: ['openFile' as const], filters }
+  const window = BrowserWindow.getFocusedWindow()
+  const picked = window
+    ? await dialog.showOpenDialog(window, options)
+    : await dialog.showOpenDialog(options)
+  const path = picked.filePaths[0]
+  if (picked.canceled || !path) return null
+  if ((await stat(path)).size > maxBytes) {
+    throw Object.assign(
+      new Error(`That file is too large to import (the limit is ${maxBytes / 1024 / 1024} MB).`),
+      { code: 'file_too_large' }
+    )
+  }
+  return { name: basename(path), text: await readFile(path, 'utf8') }
+}
 
 const fileDialogs: FileDialogs = {
   async openText() {
-    const options = { properties: ['openFile' as const], filters: CSV_FILTERS }
-    const window = BrowserWindow.getFocusedWindow()
-    const picked = window
-      ? await dialog.showOpenDialog(window, options)
-      : await dialog.showOpenDialog(options)
-    const path = picked.filePaths[0]
-    if (picked.canceled || !path) return null
-    if ((await stat(path)).size > MAX_IMPORT_BYTES) {
-      throw Object.assign(new Error('That file is too large to import (the limit is 20 MB).'), {
-        code: 'file_too_large'
-      })
-    }
-    return readFile(path, 'utf8')
+    return (await pickAndRead(CSV_FILTERS, MAX_CSV_BYTES))?.text ?? null
+  },
+  openJson() {
+    return pickAndRead(JSON_FILTERS, MAX_DICTIONARY_BYTES)
   },
   async saveText(defaultName, text) {
     const options = { defaultPath: defaultName, filters: CSV_FILTERS }

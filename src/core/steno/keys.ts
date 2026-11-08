@@ -34,8 +34,6 @@ const LETTER = STENO_KEYS.map((k) => k.replace('-', ''))
 /** Index of the first key that may follow an explicit hyphen (-E). */
 const FIRST_AFTER_HYPHEN = 11
 const FIRST_RIGHT = 13
-/** Keys whose presence makes a hyphen unnecessary: A O * E U. */
-const IMPLICIT_HYPHEN = new Set([8, 9, 10, 11, 12])
 /** Key index -> digit shown when the number bar is held. */
 const DIGIT_OF_KEY = new Map<number, string>([
   [1, '1'],
@@ -51,18 +49,24 @@ const DIGIT_OF_KEY = new Map<number, string>([
 ])
 const KEY_OF_DIGIT = new Map([...DIGIT_OF_KEY].map(([key, digit]) => [digit, key]))
 
-function format(pressed: ReadonlySet<number>): Stroke {
-  const useDigits = pressed.has(0) && [...pressed].some((i) => DIGIT_OF_KEY.has(i))
-  const ordered = [...pressed].sort((a, b) => a - b)
-  const needsHyphen =
-    !ordered.some((i) => IMPLICIT_HYPHEN.has(i)) && ordered.some((i) => i >= FIRST_RIGHT)
+// A stroke is held as a bitmask with bit i set when key i (STENO_KEYS order) is down, so parsing a
+// large dictionary does not allocate a collection per stroke.
+const bit = (i: number): number => 1 << i
+const maskOf = (indexes: Iterable<number>): number => [...indexes].reduce((m, i) => m | bit(i), 0)
+/** Keys whose presence makes a hyphen unnecessary: A O * E U. */
+const IMPLICIT_HYPHEN_MASK = maskOf([8, 9, 10, 11, 12])
+const DIGIT_KEYS_MASK = maskOf(DIGIT_OF_KEY.keys())
+const RIGHT_SIDE_MASK = maskOf(LETTER.keys()) & ~(bit(FIRST_RIGHT) - 1)
+
+function format(pressed: number): Stroke {
+  const useDigits = (pressed & bit(0)) !== 0 && (pressed & DIGIT_KEYS_MASK) !== 0
+  let hyphenPending = (pressed & IMPLICIT_HYPHEN_MASK) === 0 && (pressed & RIGHT_SIDE_MASK) !== 0
   let out = ''
-  let hyphenDone = !needsHyphen
-  for (const i of ordered) {
-    if (i === 0 && useDigits) continue
-    if (!hyphenDone && i >= FIRST_RIGHT) {
+  for (let i = 0; i < LETTER.length; i++) {
+    if ((pressed & bit(i)) === 0 || (i === 0 && useDigits)) continue
+    if (hyphenPending && i >= FIRST_RIGHT) {
       out += '-'
-      hyphenDone = true
+      hyphenPending = false
     }
     out += useDigits ? (DIGIT_OF_KEY.get(i) ?? LETTER[i]) : LETTER[i]
   }
@@ -70,36 +74,39 @@ function format(pressed: ReadonlySet<number>): Stroke {
 }
 
 export function parseStroke(text: string): Stroke | null {
-  if (text.length === 0) return null
-  const pressed = new Set<number>()
+  let pressed = 0
   let next = 0
   let hyphenSeen = false
-  for (const c of text) {
+  for (let at = 0; at < text.length; at++) {
+    const c = text[at]
     if (c === '-') {
       if (hyphenSeen) return null
       hyphenSeen = true
       next = Math.max(next, FIRST_AFTER_HYPHEN)
       continue
     }
-    let index: number
-    if (KEY_OF_DIGIT.has(c)) {
-      index = KEY_OF_DIGIT.get(c)!
+    let index = KEY_OF_DIGIT.get(c) ?? -1
+    if (index !== -1) {
       if (index < next) return null
-      pressed.add(0)
+      pressed |= bit(0)
     } else {
-      index = LETTER.findIndex((letter, i) => i >= next && letter === c)
+      for (let i = next; i < LETTER.length; i++) {
+        if (LETTER[i] === c) {
+          index = i
+          break
+        }
+      }
       if (index === -1) return null
     }
-    pressed.add(index)
+    pressed |= bit(index)
     next = index + 1
   }
-  if (pressed.size === 0) return null
-  return format(pressed)
+  return pressed === 0 ? null : format(pressed)
 }
 
 export function strokeFromKeys(keys: readonly StenoKey[]): Stroke {
   if (keys.length === 0) throw new Error('A stroke needs at least one key')
-  return format(new Set(keys.map((k) => STENO_KEYS.indexOf(k))))
+  return format(maskOf(keys.map((k) => STENO_KEYS.indexOf(k))))
 }
 
 export function parseOutline(text: string): Outline | null {

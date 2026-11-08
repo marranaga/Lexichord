@@ -1,4 +1,5 @@
 import type { Entry, List } from '../core/library/types'
+import type { DictWord } from '../core/io/plover'
 import type { Attempt, Card } from '../core/quiz/session'
 import type { Outline, Stroke } from '../core/steno/keys'
 import type { DeviceStatus } from '../core/steno/source'
@@ -26,6 +27,23 @@ export interface ImportSummary {
   errors: { line: number; message: string }[]
 }
 
+/** A Plover dictionary held by the main process. */
+export interface DictionaryInfo {
+  name: string
+  /** Distinct words kept. */
+  words: number
+  /** Dictionary entries left out because they are commands, suffixes, or unreadable. */
+  skipped: number
+}
+
+export interface DictionaryAddSummary {
+  added: number
+  /** Words that were already in the library (left as they were). */
+  existing: number
+  /** Requested words the dictionary does not contain. */
+  missing: string[]
+}
+
 export interface EntryPatch {
   word?: string
   outlines?: Outline[]
@@ -47,6 +65,12 @@ export interface LexichordHandlers {
   importCsvFile(): Promise<Result<ImportSummary | null>>
   /** Saves a list (or the whole library for null) as CSV through a save dialog. */
   exportCsvFile(listId: number | null): Promise<Result<{ saved: boolean }>>
+  /** Opens a file dialog and loads a Plover JSON dictionary; null if the user cancels. */
+  ploverLoad(): Promise<Result<DictionaryInfo | null>>
+  /** Words in the loaded dictionary containing the query (at most `limit`, never more than 200). */
+  ploverSearch(query: string, limit: number): Promise<Result<DictWord[]>>
+  /** Adds words from the loaded dictionary, optionally into a list. */
+  ploverAddWords(words: string[], listId: number | null): Promise<Result<DictionaryAddSummary>>
   devicePorts(): Promise<Result<PortInfo[]>>
   deviceState(): Promise<Result<DeviceState>>
   deviceSelect(path: string): Promise<Result<void>>
@@ -73,6 +97,9 @@ const HANDLER_SET: Record<keyof LexichordHandlers, true> = {
   recordAttempt: true,
   importCsvFile: true,
   exportCsvFile: true,
+  ploverLoad: true,
+  ploverSearch: true,
+  ploverAddWords: true,
   devicePorts: true,
   deviceState: true,
   deviceSelect: true

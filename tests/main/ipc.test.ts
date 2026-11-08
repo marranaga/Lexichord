@@ -19,6 +19,7 @@ function setup(now = new Date('2026-01-01T00:00:00.000Z')) {
   }
   const files: FileDialogs = {
     openText: vi.fn(async () => null),
+    openJson: vi.fn(async () => null),
     saveText: vi.fn(async () => true)
   }
   return { repo, device, files, handlers: createHandlers({ repo, device, files, now: () => now }) }
@@ -150,6 +151,46 @@ describe('createHandlers', () => {
     const { files, handlers } = setup()
     expect(await handlers.exportCsvFile(42)).toMatchObject({ ok: false, code: 'not_found' })
     expect(files.saveText).not.toHaveBeenCalled()
+  })
+
+  it('loads a Plover dictionary chosen in the dialog, then searches it and adds words', async () => {
+    const { files, handlers, repo } = setup()
+    vi.mocked(files.openJson).mockResolvedValueOnce({
+      name: 'main.json',
+      text: '{"KAT":"cat","KA/T":"cat","TKOG":"dog","S-P":"{^ ^}"}'
+    })
+    expect(await handlers.ploverLoad()).toEqual({
+      ok: true,
+      value: { name: 'main.json', words: 2, skipped: 1 }
+    })
+    expect(await handlers.ploverSearch('cat', 10)).toEqual({
+      ok: true,
+      value: [{ word: 'cat', outlines: [['KAT'], ['KA', 'T']] }]
+    })
+    expect(await handlers.ploverAddWords(['cat', 'unicorn'], null)).toEqual({
+      ok: true,
+      value: { added: 1, existing: 0, missing: ['unicorn'] }
+    })
+    expect(repo.listEntries().map((e) => e.word)).toEqual(['cat'])
+  })
+
+  it('returns null when the dictionary dialog is cancelled and keeps what was loaded', async () => {
+    const { files, handlers } = setup()
+    vi.mocked(files.openJson).mockResolvedValueOnce({ name: 'a.json', text: '{"KAT":"cat"}' })
+    await handlers.ploverLoad()
+    expect(await handlers.ploverLoad()).toEqual({ ok: true, value: null })
+    expect(await handlers.ploverSearch('cat', 5)).toMatchObject({ ok: true })
+  })
+
+  it('tells the user to load a dictionary first, and when a file is not one', async () => {
+    const { files, handlers } = setup()
+    expect(await handlers.ploverSearch('cat', 5)).toMatchObject({ ok: false, code: 'no_dictionary' })
+    expect(await handlers.ploverAddWords(['cat'], null)).toMatchObject({
+      ok: false,
+      code: 'no_dictionary'
+    })
+    vi.mocked(files.openJson).mockResolvedValueOnce({ name: 'x.json', text: '[1, 2]' })
+    expect(await handlers.ploverLoad()).toMatchObject({ ok: false, code: 'invalid_dictionary' })
   })
 
   it('reports a device failure as a failed result carrying its code', async () => {

@@ -4,6 +4,7 @@ import type { ImportSummary } from '../../../shared/api'
 import { EntryForm } from './EntryForm'
 import { EntryList } from './EntryList'
 import { ListsPanel } from './ListsPanel'
+import { PloverImport } from './PloverImport'
 
 const MAX_SHOWN_IMPORT_ERRORS = 10
 
@@ -24,6 +25,7 @@ export function Library(): React.JSX.Element {
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [importErrors, setImportErrors] = useState<ImportSummary['errors']>([])
+  const [showDictionary, setShowDictionary] = useState(false)
 
   const reload = useCallback(async () => {
     const [entryResult, listResult] = await Promise.all([
@@ -89,7 +91,21 @@ export function Library(): React.JSX.Element {
           <button type="button" onClick={() => void exportCsv()}>
             Export CSV
           </button>
+          <button
+            type="button"
+            aria-expanded={showDictionary}
+            onClick={() => setShowDictionary((open) => !open)}
+          >
+            Import from a Plover dictionary
+          </button>
         </div>
+        {showDictionary && (
+          <PloverImport
+            listId={selected ? selected.id : null}
+            listName={selected ? selected.name : null}
+            onAdded={() => void reload()}
+          />
+        )}
         {notice && <p role="status">{notice}</p>}
         {error && <p role="alert">{error}</p>}
         {importErrors.length > 0 && (
