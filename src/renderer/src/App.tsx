@@ -1,5 +1,13 @@
+import { DeviceBar } from './components/DeviceBar'
+import { Library } from './components/Library'
+
 function App(): React.JSX.Element {
-  return <h1>Lexichord</h1>
+  return (
+    <>
+      <DeviceBar />
+      <Library />
+    </>
+  )
 }
 
 export default App

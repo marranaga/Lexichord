@@ -7,6 +7,7 @@ export default defineConfig({
       '@core': resolve('src/core')
     }
   },
+  oxc: { jsx: { runtime: 'automatic' } },
   test: {
     environment: 'node',
     // Renderer tests opt in to jsdom with a `// @vitest-environment jsdom` docblock.
