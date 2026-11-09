@@ -63,10 +63,11 @@ machine disconnects mid-quiz, the quiz pauses on the same card and carries on wh
   Importing adds words that are not in your library yet. Words you already have keep your outlines but
   are put into the lists the file names, so a list a friend shares arrives complete. Importing the same
   file twice changes nothing. CSV carries words, outlines, and lists, **not your quiz progress**.
-- *Plover dictionary*: **Import from a Plover dictionary** loads a Plover `.json` dictionary (usually
-  `%LOCALAPPDATA%\plover\plover\main.json`), lets you search it or paste a list of words, and adds just
-  those. Commands, suffixes, and similar non-word entries are left out, and each word's shortest
-  outline is preferred.
+- *Plover dictionary*: **Import from a Plover dictionary** opens an import screen. Load a Plover `.json`
+  dictionary (usually `%LOCALAPPDATA%\plover\plover\main.json`) and page through every word with its
+  outlines. Tick words and choose **Import selected**, filter the list and choose **Import all matching**,
+  or **Import all** words. Commands, suffixes, and similar non-word entries are left out, and each word's
+  shortest outline is preferred. Loading a dictionary imports nothing by itself.
 
 > Opening a CSV in Excel may turn outlines that start with `-` (such as `-T`) into formula errors. Edit
 > the file in a text editor, or import the columns into Excel as **Text**.

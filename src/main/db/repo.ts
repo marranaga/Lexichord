@@ -222,8 +222,18 @@ export class LibraryRepo {
       .run(key, value)
   }
 
+  /** Runs `fn` as one transaction, so a bulk change is atomic and pays for one commit, not one per row. */
+  batch<T>(fn: () => T): T {
+    return this.tx(fn)
+  }
+
+  private txDepth = 0
+
+  /** Nested calls join the outer transaction. */
   private tx<T>(fn: () => T): T {
+    if (this.txDepth > 0) return fn()
     this.db.exec('BEGIN')
+    this.txDepth++
     try {
       const result = fn()
       this.db.exec('COMMIT')
@@ -231,6 +241,8 @@ export class LibraryRepo {
     } catch (error) {
       this.db.exec('ROLLBACK')
       throw error
+    } finally {
+      this.txDepth--
     }
   }
 

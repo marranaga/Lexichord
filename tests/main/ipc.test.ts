@@ -154,7 +154,7 @@ describe('createHandlers', () => {
     expect(files.saveText).not.toHaveBeenCalled()
   })
 
-  it('loads a Plover dictionary chosen in the dialog, then searches it and adds words', async () => {
+  it('loads a Plover dictionary chosen in the dialog, then browses it and adds words', async () => {
     const { files, handlers, repo } = setup()
     vi.mocked(files.openJson).mockResolvedValueOnce({
       name: 'main.json',
@@ -164,9 +164,9 @@ describe('createHandlers', () => {
       ok: true,
       value: { name: 'main.json', words: 2, skipped: 1 }
     })
-    expect(await handlers.ploverSearch('cat', 10)).toEqual({
+    expect(await handlers.ploverBrowse('cat', 0, 10)).toEqual({
       ok: true,
-      value: [{ word: 'cat', outlines: [['KAT'], ['KA', 'T']] }]
+      value: { total: 1, words: [{ word: 'cat', outlines: [['KAT'], ['KA', 'T']] }] }
     })
     expect(await handlers.ploverAddWords(['cat', 'unicorn'], null)).toEqual({
       ok: true,
@@ -180,12 +180,13 @@ describe('createHandlers', () => {
     vi.mocked(files.openJson).mockResolvedValueOnce({ name: 'a.json', text: '{"KAT":"cat"}' })
     await handlers.ploverLoad()
     expect(await handlers.ploverLoad()).toEqual({ ok: true, value: null })
-    expect(await handlers.ploverSearch('cat', 5)).toMatchObject({ ok: true })
+    expect(await handlers.ploverBrowse('cat', 0, 5)).toMatchObject({ ok: true })
   })
 
   it('tells the user to load a dictionary first, and when a file is not one', async () => {
     const { files, handlers } = setup()
-    expect(await handlers.ploverSearch('cat', 5)).toMatchObject({ ok: false, code: 'no_dictionary' })
+    expect(await handlers.ploverBrowse('', 0, 5)).toMatchObject({ ok: false, code: 'no_dictionary' })
+    expect(await handlers.ploverAddMatching('', null)).toMatchObject({ ok: false, code: 'no_dictionary' })
     expect(await handlers.ploverAddWords(['cat'], null)).toMatchObject({
       ok: false,
       code: 'no_dictionary'

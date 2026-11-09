@@ -77,6 +77,17 @@ export function Library(): React.JSX.Element {
     if (result.value.saved) setNotice('Saved the CSV file.')
   }
 
+  if (showDictionary) {
+    return (
+      <PloverImport
+        listId={selected ? selected.id : null}
+        listName={selected ? selected.name : null}
+        onAdded={() => void reload()}
+        onClose={() => setShowDictionary(false)}
+      />
+    )
+  }
+
   return (
     <div className="library">
       <ListsPanel
@@ -94,21 +105,10 @@ export function Library(): React.JSX.Element {
           <button type="button" onClick={() => void exportCsv()}>
             Export CSV
           </button>
-          <button
-            type="button"
-            aria-expanded={showDictionary}
-            onClick={() => setShowDictionary((open) => !open)}
-          >
+          <button type="button" onClick={() => setShowDictionary(true)}>
             Import from a Plover dictionary
           </button>
         </div>
-        {showDictionary && (
-          <PloverImport
-            listId={selected ? selected.id : null}
-            listName={selected ? selected.name : null}
-            onAdded={() => void reload()}
-          />
-        )}
         {notice && <p role="status">{notice}</p>}
         {error && <p role="alert">{error}</p>}
         {importErrors.length > 0 && (

@@ -287,6 +287,20 @@ fieldset {
   list-style: none;
   margin: 0.5rem 0;
   padding: 0;
+  max-height: 55vh;
+  overflow-y: auto;
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.select-page {
+  display: flex;
+  gap: 0.5rem;
 }
 
 .search-results li {

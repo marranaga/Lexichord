@@ -38,6 +38,12 @@ export interface DictionaryInfo {
   skipped: number
 }
 
+/** One page of dictionary words, with how many words matched in all. */
+export interface DictionaryPage {
+  total: number
+  words: DictWord[]
+}
+
 export interface DictionaryAddSummary {
   added: number
   /** Words that were already in the library (left as they were). */
@@ -69,8 +75,10 @@ export interface LexichordHandlers {
   exportCsvFile(listId: number | null): Promise<Result<{ saved: boolean }>>
   /** Opens a file dialog and loads a Plover JSON dictionary; null if the user cancels. */
   ploverLoad(): Promise<Result<DictionaryInfo | null>>
-  /** Words in the loaded dictionary containing the query (at most `limit`, never more than 200). */
-  ploverSearch(query: string, limit: number): Promise<Result<DictWord[]>>
+  /** A page of the loaded dictionary's words containing the query (all if blank); `limit` is capped at 200. */
+  ploverBrowse(query: string, offset: number, limit: number): Promise<Result<DictionaryPage>>
+  /** Adds every word the query matches (the whole dictionary if blank), optionally into a list. */
+  ploverAddMatching(query: string, listId: number | null): Promise<Result<DictionaryAddSummary>>
   /** Adds words from the loaded dictionary, optionally into a list. */
   ploverAddWords(words: string[], listId: number | null): Promise<Result<DictionaryAddSummary>>
   devicePorts(): Promise<Result<PortInfo[]>>
@@ -100,7 +108,8 @@ const HANDLER_SET: Record<keyof LexichordHandlers, true> = {
   importCsvFile: true,
   exportCsvFile: true,
   ploverLoad: true,
-  ploverSearch: true,
+  ploverBrowse: true,
+  ploverAddMatching: true,
   ploverAddWords: true,
   devicePorts: true,
   deviceState: true,

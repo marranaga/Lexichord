@@ -3,7 +3,6 @@ import {
   isImportable,
   MAX_OUTLINES_PER_WORD,
   parsePloverDict,
-  searchDict,
   selectWords,
   type PloverDict
 } from '@core/io/plover'
@@ -121,42 +120,6 @@ describe('parsePloverDict', () => {
     const { dict } = parsed(json)
     expect(performance.now() - start).toBeLessThan(2000)
     expect(dict.size).toBe(300_000)
-
-    const hits = searchDict(dict, 'word1', 25)
-    expect(hits.length).toBeLessThanOrEqual(25)
-    expect(hits[0].word).toBe('word1')
-  })
-})
-
-describe('searchDict', () => {
-  const dict = dictOf({
-    KAT: 'cat',
-    KAT2: 'x', // invalid, ignored
-    KA: 'car',
-    KAR: 'carpet',
-    SKAT: 'scat',
-    KAEUT: 'cute',
-    KAPBT: 'Cat'
-  })
-
-  it('ranks exact matches, then prefixes, then other matches, shortest first', () => {
-    expect(searchDict(dict, 'cat', 10).map((w) => w.word)).toEqual(['Cat', 'cat', 'scat'])
-    expect(searchDict(dict, 'ca', 10).map((w) => w.word)).toEqual(['car', 'Cat', 'cat', 'carpet', 'scat'])
-  })
-
-  it('ignores case and surrounding spaces in the query', () => {
-    expect(searchDict(dict, '  CAT ', 10).map((w) => w.word)).toEqual(['Cat', 'cat', 'scat'])
-  })
-
-  it('returns at most `limit` results and nothing for a blank query', () => {
-    expect(searchDict(dict, 'ca', 2)).toHaveLength(2)
-    expect(searchDict(dict, '   ', 10)).toEqual([])
-    expect(searchDict(dict, 'zzz', 10)).toEqual([])
-    expect(searchDict(dict, 'ca', 0)).toEqual([])
-  })
-
-  it('returns each word with its outlines', () => {
-    expect(searchDict(dict, 'carpet', 5)).toEqual([{ word: 'carpet', outlines: [['KAR']] }])
   })
 })
 

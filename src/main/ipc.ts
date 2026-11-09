@@ -87,7 +87,8 @@ export function createHandlers({ repo, device, files, now }: IpcDeps): Lexichord
         const file = await files.openJson()
         return file === null ? null : dictionary.load(file.name, file.text)
       }),
-    ploverSearch: (query, limit) => guard(() => dictionary.search(query, limit)),
+    ploverBrowse: (query, offset, limit) => guard(() => dictionary.browse(query, offset, limit)),
+    ploverAddMatching: (query, listId) => guard(() => dictionary.addMatching(query, listId)),
     ploverAddWords: (words, listId) => guard(() => dictionary.addWords(words, listId)),
     devicePorts: () => guard(() => device.ports()),
     deviceState: () => guard(() => device.state()),

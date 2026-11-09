@@ -71,28 +71,6 @@ export function parsePloverDict(json: string): PloverParseResult {
   return { ok: true, dict, skipped }
 }
 
-/** Words containing the query: exact matches first, then prefixes, then the rest; shorter words first. */
-export function searchDict(dict: PloverDict, query: string, limit: number): DictWord[] {
-  const needle = query.trim().toLowerCase()
-  if (needle === '' || limit <= 0) return []
-
-  const hits: { word: string; lower: string; rank: number }[] = []
-  for (const word of dict.keys()) {
-    const lower = word.toLowerCase()
-    const at = lower.indexOf(needle)
-    if (at === -1) continue
-    hits.push({ word, lower, rank: lower === needle ? 0 : at === 0 ? 1 : 2 })
-  }
-  hits.sort(
-    (a, b) =>
-      a.rank - b.rank ||
-      a.word.length - b.word.length ||
-      (a.lower < b.lower ? -1 : a.lower > b.lower ? 1 : 0) ||
-      (a.word < b.word ? -1 : a.word > b.word ? 1 : 0)
-  )
-  return hits.slice(0, limit).map(({ word }) => ({ word, outlines: dict.get(word) as Outline[] }))
-}
-
 /** Looks up pasted words: exact spelling first, then ignoring case. Keeps the dictionary's spelling. */
 export function selectWords(
   dict: PloverDict,
