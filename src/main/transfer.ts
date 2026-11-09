@@ -15,7 +15,7 @@ export function exportCsvText(repo: LibraryRepo, listId: number | null): string 
         ? entry.listIds.map((id) => lists.get(id) as string).sort()
         : [lists.get(listId) as string]
     for (const list of names.length > 0 ? names : ['']) {
-      rows.push({ word: entry.word, outlines: entry.outlines, list })
+      rows.push({ word: entry.word, outlines: entry.outlines, list, brief: entry.isBrief })
     }
   }
   return exportCsv(rows)
@@ -24,6 +24,7 @@ export function exportCsvText(repo: LibraryRepo, listId: number | null): string 
 interface WordGroup {
   outlines: Outline[]
   lists: string[]
+  brief: boolean
   line: number
 }
 
@@ -38,7 +39,8 @@ export function importCsvText(repo: LibraryRepo, text: string): ImportSummary {
   // A word under several lists arrives as several rows; fold them into one entry.
   const groups = new Map<string, WordGroup>()
   for (const row of rows) {
-    const group = groups.get(row.word) ?? { outlines: [], lists: [], line: row.line ?? 0 }
+    const group = groups.get(row.word) ?? { outlines: [], lists: [], brief: false, line: row.line ?? 0 }
+    group.brief = group.brief || row.brief === true
     const known = new Set(group.outlines.map(formatOutline))
     for (const outline of row.outlines) {
       if (!known.has(formatOutline(outline))) group.outlines.push(outline)
@@ -76,7 +78,7 @@ export function importCsvText(repo: LibraryRepo, text: string): ImportSummary {
           addedToLists++
         }
       } else {
-        repo.addEntry(word, group.outlines, idsFor(group.lists))
+        repo.addEntry(word, group.outlines, idsFor(group.lists), group.brief)
         added++
       }
     } catch (error) {

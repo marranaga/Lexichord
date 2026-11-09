@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { Entry, List } from '@core/library/types'
+import type { Entry, EntryKind, List } from '@core/library/types'
 import type { ImportSummary } from '../../../shared/api'
 import { EntryForm } from './EntryForm'
 import { EntryList } from './EntryList'
@@ -24,6 +24,7 @@ export function Library(): React.JSX.Element {
   const [entries, setEntries] = useState<Entry[]>([])
   const [lists, setLists] = useState<List[]>([])
   const [selectedListId, setSelectedListId] = useState<number | null>(null)
+  const [kind, setKind] = useState<EntryKind>('all')
   const [editing, setEditing] = useState<Entry | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -46,8 +47,11 @@ export function Library(): React.JSX.Element {
   }, [reload])
 
   const selected = lists.find((l) => l.id === selectedListId)
-  const visible =
-    selectedListId === null ? entries : entries.filter((e) => e.listIds.includes(selectedListId))
+  const visible = entries.filter(
+    (e) =>
+      (selectedListId === null || e.listIds.includes(selectedListId)) &&
+      (kind === 'all' || e.isBrief === (kind === 'briefs'))
+  )
 
   async function saved(): Promise<void> {
     setEditing(null)
@@ -134,6 +138,14 @@ export function Library(): React.JSX.Element {
           onSaved={() => void saved()}
           onCancel={() => setEditing(null)}
         />
+        <div className="kind-filter">
+          <label htmlFor="entry-kind">Show</label>
+          <select id="entry-kind" value={kind} onChange={(e) => setKind(e.target.value as EntryKind)}>
+            <option value="all">Words and briefs</option>
+            <option value="words">Words only</option>
+            <option value="briefs">Briefs only</option>
+          </select>
+        </div>
         <EntryList entries={visible} lists={lists} onEdit={setEditing} onChanged={reload} />
       </main>
     </div>

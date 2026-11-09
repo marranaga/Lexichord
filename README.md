@@ -39,6 +39,10 @@ There is no on-screen keyboard fallback in this version: quizzes need a connecte
 (`KA/T`). Outlines are written the way Plover writes them, so `TS` is stored as `T-S` and `#S` as `1`.
 Group words into lists, and put a word in as many lists as you like.
 
+**Briefs.** Tick **This is a brief** on an entry to mark it as a brief. Its "word" can be a whole phrase
+(`as soon as possible`). Briefs show a *brief* label, the library's **Show** menu filters words and briefs,
+and the quiz setup's **Practise** menu limits a quiz to words or briefs.
+
 **Quiz.** Pick a list and a mode:
 
 - **Smart queue**: missed words come back a few cards later in the same session.
@@ -52,12 +56,13 @@ machine disconnects mid-quiz, the quiz pauses on the same card and carries on wh
 
 **Import and export.**
 
-- *CSV*: columns `word,outlines,list`, one row per word per list, outlines separated by `|`:
+- *CSV*: columns `word,outlines,list,brief`, one row per word per list, outlines separated by `|`.
+  `brief` is `yes` for briefs and blank otherwise; files without that column still import:
 
   ```csv
-  word,outlines,list
-  cat,KAT|KA/T,Briefs
-  the,-T,Briefs
+  word,outlines,list,brief
+  cat,KAT|KA/T,Basics,
+  as soon as possible,A/SPA,Phrases,yes
   ```
 
   Importing adds words that are not in your library yet. Words you already have keep your outlines but

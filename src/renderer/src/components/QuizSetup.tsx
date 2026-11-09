@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
-import type { List } from '@core/library/types'
+import type { EntryKind, List } from '@core/library/types'
 import type { Mode } from '@core/quiz/session'
 
 export interface QuizChoice {
   listId: number | null
+  kind: EntryKind
   mode: Mode
   length: number
   onlyDue: boolean
@@ -32,6 +33,7 @@ function positiveInt(text: string, fallback: number): number {
 export function QuizSetup({ onStart, message }: Props): React.JSX.Element {
   const [lists, setLists] = useState<List[]>([])
   const [listId, setListId] = useState('')
+  const [kind, setKind] = useState<EntryKind>('all')
   const [mode, setMode] = useState<Mode>('smart')
   const [length, setLength] = useState('20')
   const [onlyDue, setOnlyDue] = useState(true)
@@ -48,6 +50,7 @@ export function QuizSetup({ onStart, message }: Props): React.JSX.Element {
     event.preventDefault()
     onStart({
       listId: listId === '' ? null : Number(listId),
+      kind,
       mode,
       length: positiveInt(length, 20),
       onlyDue,
@@ -67,6 +70,13 @@ export function QuizSetup({ onStart, message }: Props): React.JSX.Element {
             {list.name}
           </option>
         ))}
+      </select>
+
+      <label htmlFor="quiz-kind">Practise</label>
+      <select id="quiz-kind" value={kind} onChange={(e) => setKind(e.target.value as EntryKind)}>
+        <option value="all">Words and briefs</option>
+        <option value="words">Words only</option>
+        <option value="briefs">Briefs only</option>
       </select>
 
       <label htmlFor="quiz-mode">Mode</label>

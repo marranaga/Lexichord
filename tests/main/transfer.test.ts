@@ -54,6 +54,20 @@ describe('exportCsvText', () => {
   })
 })
 
+describe('briefs through CSV', () => {
+  it('exports and re-imports the brief flag', () => {
+    const source = repoWith()
+    source.addEntry('as soon as possible', [['A', 'SPA']], [], true)
+    source.addEntry('cat', [['KAT']])
+    const target = repoWith()
+    importCsvText(target, exportCsvText(source, null))
+    expect(target.listEntries().map((e) => [e.word, e.isBrief])).toEqual([
+      ['as soon as possible', true],
+      ['cat', false]
+    ])
+  })
+})
+
 describe('importCsvText', () => {
   it('adds entries, creates the lists they name, and puts a word in every list it appears under', () => {
     const repo = repoWith()

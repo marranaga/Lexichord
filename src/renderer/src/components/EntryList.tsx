@@ -31,6 +31,7 @@ export function EntryList({ entries, lists, onEdit, onChanged }: Props): React.J
         {entries.map((entry) => (
           <li key={entry.id}>
             <strong className="word">{entry.word}</strong>
+            {entry.isBrief && <span className="badge">brief</span>}
             <ol aria-label={`Outlines for ${entry.word}`} className="outlines">
               {entry.outlines.map((outline, i) => (
                 <li key={i}>

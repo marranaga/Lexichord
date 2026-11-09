@@ -41,7 +41,8 @@ const MIGRATIONS: readonly string[] = [
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
   );
-  `
+  `,
+  'ALTER TABLE entries ADD COLUMN is_brief INTEGER NOT NULL DEFAULT 0'
 ]
 
 export function migrate(db: DatabaseSync): void {

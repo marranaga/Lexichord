@@ -59,7 +59,8 @@ async function guard<T>(fn: () => T | Promise<T>): Promise<Result<T>> {
 export function createHandlers({ repo, device, files, now }: IpcDeps): LexichordHandlers {
   const dictionary = new DictionaryService(repo)
   return {
-    addEntry: (word, outlines, listIds) => guard(() => repo.addEntry(word, outlines, listIds)),
+    addEntry: (word, outlines, listIds, isBrief) =>
+      guard(() => repo.addEntry(word, outlines, listIds, isBrief)),
     updateEntry: (id, patch) => guard(() => repo.updateEntry(id, patch)),
     deleteEntry: (id) => guard(() => repo.deleteEntry(id)),
     listEntries: (listId) => guard(() => repo.listEntries(listId)),
@@ -68,8 +69,8 @@ export function createHandlers({ repo, device, files, now }: IpcDeps): Lexichord
     renameList: (id, name) => guard(() => repo.renameList(id, name)),
     deleteList: (id) => guard(() => repo.deleteList(id)),
     setMembership: (entryId, listIds) => guard(() => repo.setMembership(entryId, listIds)),
-    cardsForQuiz: (listId, onlyDue, limit) =>
-      guard(() => repo.cardsForQuiz(listId, now(), onlyDue, limit)),
+    cardsForQuiz: (listId, onlyDue, limit, kind) =>
+      guard(() => repo.cardsForQuiz(listId, now(), onlyDue, limit, kind)),
     recordAttempt: (attempt) => guard(() => repo.recordAttempt(attempt, now())),
     importCsvFile: () =>
       guard(async () => {

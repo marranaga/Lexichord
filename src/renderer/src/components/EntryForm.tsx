@@ -45,6 +45,7 @@ export function EntryForm({
   const [outlinesText, setOutlinesText] = useState(
     entry ? entry.outlines.map(formatOutline).join('\n') : ''
   )
+  const [isBrief, setIsBrief] = useState(entry?.isBrief ?? false)
   const [listIds, setListIds] = useState<number[]>(entry?.listIds ?? defaultListIds)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -62,8 +63,8 @@ export function EntryForm({
     setError(null)
     const api = window.lexichord
     const saved = entry
-      ? await api.updateEntry(entry.id, { word, outlines: parsed.outlines })
-      : await api.addEntry(word, parsed.outlines, listIds)
+      ? await api.updateEntry(entry.id, { word, outlines: parsed.outlines, isBrief })
+      : await api.addEntry(word, parsed.outlines, listIds, isBrief)
     if (saved.ok && entry) {
       const membership = await api.setMembership(entry.id, listIds)
       if (!membership.ok) {
@@ -76,6 +77,7 @@ export function EntryForm({
     if (!entry) {
       setWord('')
       setOutlinesText('')
+      setIsBrief(false)
     }
     onSaved()
   }
@@ -98,6 +100,10 @@ export function EntryForm({
           onChange={(e) => setOutlinesText(e.target.value)}
         />
       </div>
+      <label className="checkbox">
+        <input type="checkbox" checked={isBrief} onChange={(e) => setIsBrief(e.target.checked)} />
+        This is a brief <span className="hint">(the word can be a whole phrase)</span>
+      </label>
       {lists.length > 0 && (
         <fieldset>
           <legend>Lists</legend>

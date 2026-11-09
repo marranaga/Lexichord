@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
-import type { Entry, List } from '../../core/library/types'
+import type { Entry, EntryKind, List } from '../../core/library/types'
 import type { Attempt, Card } from '../../core/quiz/session'
 import { schedule, type SrsState } from '../../core/srs/scheduler'
 import { formatOutline, parseOutline, parseStroke, type Outline } from '../../core/steno/keys'
@@ -28,6 +28,7 @@ export type { Entry, List }
 interface EntryRow {
   id: number
   word: string
+  is_brief: number
   ease: number | null
   interval_days: number
   reps: number
@@ -35,7 +36,7 @@ interface EntryRow {
 }
 
 const ENTRY_SELECT = `
-  SELECT e.id, e.word, r.ease, r.interval_days, r.reps, r.due_at
+  SELECT e.id, e.word, e.is_brief, r.ease, r.interval_days, r.reps, r.due_at
   FROM entries e LEFT JOIN review_state r ON r.entry_id = e.id`
 
 function cleanWord(word: string): string {
@@ -71,19 +72,23 @@ function cleanListName(name: string): string {
 export class LibraryRepo {
   constructor(private readonly db: DatabaseSync) {}
 
-  addEntry(word: string, outlines: Outline[], listIds: number[] = []): Entry {
+  addEntry(word: string, outlines: Outline[], listIds: number[] = [], isBrief = false): Entry {
     const w = cleanWord(word)
     const clean = cleanOutlines(outlines)
     return this.tx(() => {
       if (this.wordTaken(w)) throw new LibraryError('duplicate_word', `"${w}" is already in the library`)
-      const id = Number(this.db.prepare('INSERT INTO entries (word) VALUES (?)').run(w).lastInsertRowid)
+      const id = Number(
+        this.db
+          .prepare('INSERT INTO entries (word, is_brief) VALUES (?, ?)')
+          .run(w, isBrief ? 1 : 0).lastInsertRowid
+      )
       this.writeOutlines(id, clean)
       this.writeMembership(id, listIds)
       return this.load(id)
     })
   }
 
-  updateEntry(id: number, patch: { word?: string; outlines?: Outline[] }): Entry {
+  updateEntry(id: number, patch: { word?: string; outlines?: Outline[]; isBrief?: boolean }): Entry {
     const word = patch.word === undefined ? undefined : cleanWord(patch.word)
     const outlines = patch.outlines === undefined ? undefined : cleanOutlines(patch.outlines)
     return this.tx(() => {
@@ -93,6 +98,9 @@ export class LibraryRepo {
           throw new LibraryError('duplicate_word', `"${word}" is already in the library`)
         }
         this.db.prepare('UPDATE entries SET word = ? WHERE id = ?').run(word, id)
+      }
+      if (patch.isBrief !== undefined) {
+        this.db.prepare('UPDATE entries SET is_brief = ? WHERE id = ?').run(patch.isBrief ? 1 : 0, id)
       }
       if (outlines !== undefined) {
         this.db.prepare('DELETE FROM outlines WHERE entry_id = ?').run(id)
@@ -157,17 +165,24 @@ export class LibraryRepo {
   }
 
   /** New entries come first, then the longest overdue. */
-  cardsForQuiz(listId: number | null, now: Date, onlyDue: boolean, limit: number): Card[] {
+  cardsForQuiz(
+    listId: number | null,
+    now: Date,
+    onlyDue: boolean,
+    limit: number,
+    kind: EntryKind = 'all'
+  ): Card[] {
     const rows = this.db
       .prepare(
         `SELECT e.id, e.word
          FROM entries e LEFT JOIN review_state r ON r.entry_id = e.id
          WHERE (? IS NULL OR e.id IN (SELECT entry_id FROM list_entries WHERE list_id = ?))
            AND (? = 0 OR r.entry_id IS NULL OR r.due_at <= ?)
+           AND (? = 'all' OR e.is_brief = (? = 'briefs'))
          ORDER BY r.due_at IS NOT NULL, r.due_at, e.id
          LIMIT ?`
       )
-      .all(listId, listId, onlyDue ? 1 : 0, now.toISOString(), limit) as unknown as {
+      .all(listId, listId, onlyDue ? 1 : 0, now.toISOString(), kind, kind, limit) as unknown as {
       id: number
       word: string
     }[]
@@ -310,6 +325,7 @@ export class LibraryRepo {
       word: row.word,
       outlines: this.readOutlines(row.id),
       listIds: listIds.map((r) => r.list_id),
+      isBrief: row.is_brief === 1,
       srs:
         row.ease === null || row.due_at === null
           ? null

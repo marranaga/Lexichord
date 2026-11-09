@@ -8,6 +8,8 @@ export interface CsvRow {
   outlines: Outline[]
   /** Empty when the word is in no list. */
   list: string
+  /** Marked as a brief (the optional `brief` column). */
+  brief?: boolean
   /** First line of the source row (1-based); set by parseCsv only. */
   line?: number
 }
@@ -17,13 +19,18 @@ export interface CsvParseError {
   message: string
 }
 
-const COLUMNS = ['word', 'outlines', 'list']
+const COLUMNS = ['word', 'outlines', 'list', 'brief']
+const BRIEF_MARK = 'yes'
+const BRIEF_VALUES = new Set(['yes', 'true', '1', 'brief', 'y'])
 const OUTLINE_SEPARATOR = '|'
 const BYTE_ORDER_MARK = '﻿'
 
 export function exportCsv(rows: readonly CsvRow[]): string {
   const body = stringify(
-    rows.map((r) => [r.word, r.outlines.map(formatOutline).join(OUTLINE_SEPARATOR), r.list]),
+    rows.map((r) => [r.word, r.outlines.map(formatOutline).join(OUTLINE_SEPARATOR),
+      r.list,
+      r.brief ? BRIEF_MARK : ''
+    ]),
     { header: true, columns: COLUMNS }
   )
   return BYTE_ORDER_MARK + body
@@ -34,7 +41,7 @@ interface RawRecord {
   info: { lines: number }
 }
 
-function rowFrom(cells: Record<'word' | 'outlines' | 'list', string>, line: number): CsvRow | string {
+function rowFrom(cells: Record<'word' | 'outlines' | 'list' | 'brief', string>, line: number): CsvRow | string {
   const word = cells.word.trim()
   if (word === '') return 'The word is missing.'
   const parts = cells.outlines
@@ -48,7 +55,13 @@ function rowFrom(cells: Record<'word' | 'outlines' | 'list', string>, line: numb
     if (outline === null) return `Not a valid outline for "${word}": "${part}".`
     outlines.push(outline)
   }
-  return { word, outlines, list: cells.list.trim(), line }
+  return {
+    word,
+    outlines,
+    list: cells.list.trim(),
+    brief: BRIEF_VALUES.has(cells.brief.trim().toLowerCase()),
+    line
+  }
 }
 
 /** Reads rows from CSV text. Never throws; problems come back in `errors` with their line numbers. */
@@ -72,7 +85,12 @@ export function parseCsv(text: string): { rows: CsvRow[]; errors: CsvParseError[
   if (records.length === 0) return { rows: [], errors: [] }
 
   const header = records[0].record.map((c) => c.trim().toLowerCase())
-  const col = { word: header.indexOf('word'), outlines: header.indexOf('outlines'), list: header.indexOf('list') }
+  const col = {
+    word: header.indexOf('word'),
+    outlines: header.indexOf('outlines'),
+    list: header.indexOf('list'),
+    brief: header.indexOf('brief')
+  }
   if (col.word < 0 || col.outlines < 0) {
     return {
       rows: [],
@@ -95,7 +113,8 @@ export function parseCsv(text: string): { rows: CsvRow[]; errors: CsvParseError[
       {
         word: record[col.word] ?? '',
         outlines: record[col.outlines] ?? '',
-        list: col.list < 0 ? '' : (record[col.list] ?? '')
+        list: col.list < 0 ? '' : (record[col.list] ?? ''),
+        brief: col.brief < 0 ? '' : (record[col.brief] ?? '')
       },
       line
     )
@@ -109,6 +128,7 @@ export function parseCsv(text: string): { rows: CsvRow[]; errors: CsvParseError[
       merged.set(key, result)
       continue
     }
+    existing.brief = existing.brief || result.brief
     const known = new Set(existing.outlines.map(formatOutline))
     for (const outline of result.outlines) {
       if (!known.has(formatOutline(outline))) existing.outlines.push(outline)

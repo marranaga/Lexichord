@@ -135,7 +135,12 @@ export function Quiz(): React.JSX.Element {
   const [phase, setPhase] = useState<Phase>({ kind: 'setup' })
 
   async function start(choice: QuizChoice): Promise<void> {
-    const result = await window.lexichord.cardsForQuiz(choice.listId, choice.onlyDue, choice.length)
+    const result = await window.lexichord.cardsForQuiz(
+      choice.listId,
+      choice.onlyDue,
+      choice.length,
+      choice.kind
+    )
     if (!result.ok) return setPhase({ kind: 'setup', message: result.message })
     if (result.value.length === 0) {
       return setPhase({

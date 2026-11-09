@@ -40,7 +40,8 @@ describe('entries', () => {
       word: 'cat',
       outlines: [['KAT'], ['KA', 'T']],
       listIds: [],
-      srs: null
+      srs: null,
+      isBrief: false
     })
     expect(repo.listEntries()).toEqual([added])
   })
@@ -145,6 +146,52 @@ describe('entries', () => {
     repo.addEntry('Apple', [['AP']])
     repo.addEntry('cherry', [['KHER']])
     expect(repo.listEntries().map((e) => e.word)).toEqual(['Apple', 'banana', 'cherry'])
+  })
+})
+
+describe('briefs', () => {
+  it('stores whether an entry is a brief, and allows a phrase as the "word"', () => {
+    const { repo } = setup()
+    const brief = repo.addEntry('as soon as possible', [['A', 'SPA']], [], true)
+    expect(brief.isBrief).toBe(true)
+    expect(brief.word).toBe('as soon as possible')
+    expect(repo.addEntry('cat', [['KAT']]).isBrief).toBe(false)
+    expect(repo.listEntries().map((e) => [e.word, e.isBrief])).toEqual([
+      ['as soon as possible', true],
+      ['cat', false]
+    ])
+  })
+
+  it('changes the flag on update and leaves it alone when the patch does not mention it', () => {
+    const { repo } = setup()
+    const { id } = repo.addEntry('cat', [['KAT']])
+    expect(repo.updateEntry(id, { isBrief: true }).isBrief).toBe(true)
+    expect(repo.updateEntry(id, { word: 'kitty' }).isBrief).toBe(true)
+    expect(repo.updateEntry(id, { isBrief: false }).isBrief).toBe(false)
+  })
+
+  it('limits quiz cards to words or to briefs', () => {
+    const { repo } = setup()
+    repo.addEntry('cat', [['KAT']])
+    repo.addEntry('as soon as possible', [['A', 'SPA']], [], true)
+    const words = (kind: 'all' | 'words' | 'briefs') =>
+      repo.cardsForQuiz(null, new Date('2026-01-01T00:00:00.000Z'), false, 10, kind).map((c) => c.word)
+    expect(words('all')).toEqual(['cat', 'as soon as possible'])
+    expect(words('words')).toEqual(['cat'])
+    expect(words('briefs')).toEqual(['as soon as possible'])
+  })
+
+  it('upgrades a database made before briefs existed, keeping its entries as words', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'lexichord-'))
+    dirs.push(dir)
+    const path = join(dir, 'old.db')
+    const first = setup(path)
+    first.repo.addEntry('cat', [['KAT']])
+    first.db.exec('ALTER TABLE entries DROP COLUMN is_brief')
+    first.db.exec('PRAGMA user_version = 1')
+    first.db.close()
+    const second = setup(path)
+    expect(second.repo.listEntries().map((e) => [e.word, e.isBrief])).toEqual([['cat', false]])
   })
 })
 
@@ -319,6 +366,6 @@ describe('persistence', () => {
     const path = join(dir, 'lexichord.db')
     setup(path).db.close()
     const { db } = setup(path)
-    expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: 1 })
+    expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: 2 })
   })
 })

@@ -1,4 +1,4 @@
-import type { Entry, List } from '../core/library/types'
+import type { Entry, EntryKind, List } from '../core/library/types'
 import type { DictWord } from '../core/io/plover'
 import type { Attempt, Card } from '../core/quiz/session'
 import type { Outline, Stroke } from '../core/steno/keys'
@@ -55,10 +55,16 @@ export interface DictionaryAddSummary {
 export interface EntryPatch {
   word?: string
   outlines?: Outline[]
+  isBrief?: boolean
 }
 
 export interface LexichordHandlers {
-  addEntry(word: string, outlines: Outline[], listIds?: number[]): Promise<Result<Entry>>
+  addEntry(
+    word: string,
+    outlines: Outline[],
+    listIds?: number[],
+    isBrief?: boolean
+  ): Promise<Result<Entry>>
   updateEntry(id: number, patch: EntryPatch): Promise<Result<Entry>>
   deleteEntry(id: number): Promise<Result<void>>
   listEntries(listId?: number): Promise<Result<Entry[]>>
@@ -67,7 +73,12 @@ export interface LexichordHandlers {
   renameList(id: number, name: string): Promise<Result<void>>
   deleteList(id: number): Promise<Result<void>>
   setMembership(entryId: number, listIds: number[]): Promise<Result<void>>
-  cardsForQuiz(listId: number | null, onlyDue: boolean, limit: number): Promise<Result<Card[]>>
+  cardsForQuiz(
+    listId: number | null,
+    onlyDue: boolean,
+    limit: number,
+    kind?: EntryKind
+  ): Promise<Result<Card[]>>
   recordAttempt(attempt: Attempt): Promise<Result<void>>
   /** Opens a file dialog and imports the chosen CSV; the value is null if the user cancels. */
   importCsvFile(): Promise<Result<ImportSummary | null>>

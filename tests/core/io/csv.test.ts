@@ -7,14 +7,44 @@ describe('exportCsv', () => {
   it('writes a header and joins a word’s outlines with |', () => {
     const csv = exportCsv([row('cat', [['KAT'], ['KA', 'T']], 'Briefs')])
     expect(csv.replace(/^﻿/, '').split('\n')).toEqual([
-      'word,outlines,list',
-      'cat,KAT|KA/T,Briefs',
+      'word,outlines,list,brief',
+      'cat,KAT|KA/T,Briefs,',
       ''
     ])
   })
 
+  it('marks briefs in the brief column', () => {
+    const csv = exportCsv([{ ...row('as soon as possible', [['A', 'SPA']]), brief: true }])
+    expect(csv.replace(/^﻿/, '').split('\n')[1]).toBe('as soon as possible,A/SPA,,yes')
+  })
+
   it('starts with a byte-order mark so spreadsheets read non-ASCII words correctly', () => {
     expect(exportCsv([]).startsWith('﻿')).toBe(true)
+  })
+})
+
+describe('parseCsv: briefs', () => {
+  it('reads the optional brief column and treats a missing column or blank as a plain word', () => {
+    const { rows } = parseCsv('word,outlines,list,brief\ncat,KAT,,\nasap,A/SPA,,yes\nbtw,PW/TW,,TRUE\n')
+    expect(rows.map((r) => [r.word, r.brief])).toEqual([
+      ['cat', false],
+      ['asap', true],
+      ['btw', true]
+    ])
+    expect(parseCsv('word,outlines,list\ncat,KAT,\n').rows[0].brief).toBe(false)
+  })
+
+  it('keeps a row a brief when any row for the same word and list says so', () => {
+    const { rows } = parseCsv('word,outlines,list,brief\nasap,A/SPA,L,\nasap,A/SPA,L,yes\n')
+    expect(rows).toHaveLength(1)
+    expect(rows[0].brief).toBe(true)
+  })
+
+  it('round-trips a brief phrase', () => {
+    const { rows } = parseCsv(
+      exportCsv([{ ...row('as soon as possible', [['A', 'SPA']], 'Briefs'), brief: true }])
+    )
+    expect(rows[0]).toMatchObject({ word: 'as soon as possible', list: 'Briefs', brief: true })
   })
 })
 
