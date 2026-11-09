@@ -374,3 +374,86 @@ code {
   display: inline-flex;
   gap: 0.5rem;
 }
+
+button.danger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #fff;
+}
+
+button.danger:hover:not(:disabled) {
+  filter: brightness(0.9);
+}
+
+.search-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.search-bar input {
+  flex: 1;
+  max-width: 24rem;
+}
+
+.entry-page {
+  max-width: 40rem;
+  margin: 0 auto;
+}
+
+.outline-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.outline-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.outline-row input:not(.preferred) {
+  flex: 1;
+  font-family: monospace;
+}
+
+.form-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10;
+}
+
+.modal {
+  background: var(--surface);
+  color: inherit;
+  border-radius: 8px;
+  padding: 1.25rem 1.5rem;
+  max-width: 26rem;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+}
+
+.modal h2 {
+  margin-top: 0;
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}

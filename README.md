@@ -34,9 +34,11 @@ There is no on-screen keyboard fallback in this version: quizzes need a connecte
 
 ## Using it
 
-**Library.** Type a word and its outlines, one per line. The first outline is the one shown as
-"preferred"; any listed outline counts as correct in a quiz. Use `/` between strokes
-(`KA/T`). Outlines are written the way Plover writes them, so `TS` is stored as `T-S` and `#S` as `1`.
+**Library.** Choose **Add an entry** (or **Edit** on a word) to open the entry page. Type the word, then
+an outline in each outline field; **+** adds another field and the tick marks the preferred outline. Any
+listed outline counts as correct in a quiz. Use `/` between strokes (`KA/T`). **Search** finds words
+containing your text; `*` is a wildcard (`ca*` starts with "ca", `*ing` ends in "ing"). **Delete** asks
+for confirmation in a pop-up first. Outlines are written the way Plover writes them, so `TS` is stored as `T-S` and `#S` as `1`.
 Group words into lists, and put a word in as many lists as you like.
 
 **Briefs.** Tick **This is a brief** on an entry to mark it as a brief. Its "word" can be a whole phrase

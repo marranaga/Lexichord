@@ -29,8 +29,9 @@ describe('briefs in the library', () => {
   it('adds an entry as a brief, with a phrase as the word', async () => {
     const user = setup()
     render(<Library />)
-    await user.type(await screen.findByLabelText('Word'), 'as soon as possible')
-    await user.type(screen.getByLabelText(/^Outlines/), 'A/SPA')
+    await user.click(await screen.findByRole('button', { name: 'Add an entry' }))
+    await user.type(screen.getByLabelText('Word'), 'as soon as possible')
+    await user.type(screen.getByRole('textbox', { name: 'Outline 1' }), 'A/SPA')
     await user.click(screen.getByRole('checkbox', { name: /This is a brief/ }))
     await user.click(screen.getByRole('button', { name: 'Add entry' }))
 
@@ -43,8 +44,9 @@ describe('briefs in the library', () => {
   it('adds a plain word by default', async () => {
     const user = setup()
     render(<Library />)
-    await user.type(await screen.findByLabelText('Word'), 'cat')
-    await user.type(screen.getByLabelText(/^Outlines/), 'KAT')
+    await user.click(await screen.findByRole('button', { name: 'Add an entry' }))
+    await user.type(screen.getByLabelText('Word'), 'cat')
+    await user.type(screen.getByRole('textbox', { name: 'Outline 1' }), 'KAT')
     await user.click(screen.getByRole('button', { name: 'Add entry' }))
     await screen.findByRole('list', { name: 'Outlines for cat' })
     expect(t.repo.listEntries().map((e) => e.isBrief)).toEqual([false])

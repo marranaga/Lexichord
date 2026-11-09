@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { Entry, EntryKind, List } from '@core/library/types'
 import type { ImportSummary } from '../../../shared/api'
+import { matchesQuery } from '@core/library/search'
 import { EntryForm } from './EntryForm'
 import { EntryList } from './EntryList'
 import { ListsPanel } from './ListsPanel'
@@ -25,7 +26,10 @@ export function Library(): React.JSX.Element {
   const [lists, setLists] = useState<List[]>([])
   const [selectedListId, setSelectedListId] = useState<number | null>(null)
   const [kind, setKind] = useState<EntryKind>('all')
-  const [editing, setEditing] = useState<Entry | null>(null)
+  /** The add/edit page: null for the library, an entry to edit, or 'new'. */
+  const [formFor, setFormFor] = useState<Entry | 'new' | null>(null)
+  const [draftQuery, setDraftQuery] = useState('')
+  const [query, setQuery] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [importErrors, setImportErrors] = useState<ImportSummary['errors']>([])
@@ -47,15 +51,27 @@ export function Library(): React.JSX.Element {
   }, [reload])
 
   const selected = lists.find((l) => l.id === selectedListId)
-  const visible = entries.filter(
+  const inScope = entries.filter(
     (e) =>
       (selectedListId === null || e.listIds.includes(selectedListId)) &&
       (kind === 'all' || e.isBrief === (kind === 'briefs'))
   )
+  const visible = inScope.filter((e) => matchesQuery(e.word, query))
+  const searching = query.trim() !== ''
 
   async function saved(): Promise<void> {
-    setEditing(null)
+    setFormFor(null)
     await reload()
+  }
+
+  function search(event: React.FormEvent): void {
+    event.preventDefault()
+    setQuery(draftQuery)
+  }
+
+  function clearSearch(): void {
+    setDraftQuery('')
+    setQuery('')
   }
 
   function clearMessages(): void {
@@ -81,6 +97,21 @@ export function Library(): React.JSX.Element {
     if (result.value.saved) setNotice('Saved the CSV file.')
   }
 
+  if (formFor !== null) {
+    return (
+      <div className="entry-page">
+        <EntryForm
+          key={formFor === 'new' ? 'new' : formFor.id}
+          lists={lists}
+          entry={formFor === 'new' ? null : formFor}
+          defaultListIds={selected ? [selected.id] : []}
+          onSaved={() => void saved()}
+          onCancel={() => setFormFor(null)}
+        />
+      </div>
+    )
+  }
+
   if (showDictionary) {
     return (
       <PloverImport
@@ -103,6 +134,9 @@ export function Library(): React.JSX.Element {
       <main>
         <h2>{selected ? selected.name : 'All entries'}</h2>
         <div className="toolbar">
+          <button type="button" className="primary" onClick={() => setFormFor('new')}>
+            Add an entry
+          </button>
           <button type="button" onClick={() => void importCsv()}>
             Import CSV
           </button>
@@ -130,14 +164,22 @@ export function Library(): React.JSX.Element {
             )}
           </div>
         )}
-        <EntryForm
-          key={editing?.id ?? 'new'}
-          lists={lists}
-          entry={editing}
-          defaultListIds={selected ? [selected.id] : []}
-          onSaved={() => void saved()}
-          onCancel={() => setEditing(null)}
-        />
+        <form className="search-bar" role="search" onSubmit={search}>
+          <label htmlFor="library-search">Search</label>
+          <input
+            id="library-search"
+            type="search"
+            value={draftQuery}
+            placeholder="cat, ca*, *ing"
+            onChange={(e) => setDraftQuery(e.target.value)}
+          />
+          <button type="submit">Search</button>
+          {(searching || draftQuery !== '') && (
+            <button type="button" onClick={clearSearch}>
+              Clear search
+            </button>
+          )}
+        </form>
         <div className="kind-filter">
           <label htmlFor="entry-kind">Show</label>
           <select id="entry-kind" value={kind} onChange={(e) => setKind(e.target.value as EntryKind)}>
@@ -146,7 +188,24 @@ export function Library(): React.JSX.Element {
             <option value="briefs">Briefs only</option>
           </select>
         </div>
-        <EntryList entries={visible} lists={lists} onEdit={setEditing} onChanged={reload} />
+        {searching && (
+          <p role="status">
+            {plural(visible.length, 'entry', 'entries')} match “{query.trim()}”.
+          </p>
+        )}
+        <EntryList
+          entries={visible}
+          lists={lists}
+          emptyText={
+            searching
+              ? 'No entries match your search.'
+              : inScope.length === 0 && entries.length === 0
+                ? 'No entries yet. Choose “Add an entry” to start.'
+                : 'No entries here.'
+          }
+          onEdit={setFormFor}
+          onChanged={reload}
+        />
       </main>
     </div>
   )
