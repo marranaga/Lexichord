@@ -72,7 +72,12 @@ export function EntryList({ entries, lists, emptyText, onEdit, onChanged }: Prop
                 </span>
               )}
               <span className="row-actions">
-                <button type="button" aria-label={`Edit ${entry.word}`} onClick={() => onEdit(entry)}>
+                <button
+                  type="button"
+                  className="secondary"
+                  aria-label={`Edit ${entry.word}`}
+                  onClick={() => onEdit(entry)}
+                >
                   Edit
                 </button>
                 <button

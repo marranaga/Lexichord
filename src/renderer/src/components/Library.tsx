@@ -8,6 +8,7 @@ import { ListsPanel } from './ListsPanel'
 import { PloverImport } from './PloverImport'
 
 const MAX_SHOWN_IMPORT_ERRORS = 10
+const PAGE_SIZE = 25
 
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
 
@@ -34,6 +35,8 @@ export function Library(): React.JSX.Element {
   const [notice, setNotice] = useState<string | null>(null)
   const [importErrors, setImportErrors] = useState<ImportSummary['errors']>([])
   const [showDictionary, setShowDictionary] = useState(false)
+  /** Zero-based page of the filtered entries. */
+  const [page, setPage] = useState(0)
 
   const reload = useCallback(async () => {
     const [entryResult, listResult] = await Promise.all([
@@ -58,6 +61,11 @@ export function Library(): React.JSX.Element {
   )
   const visible = inScope.filter((e) => matchesQuery(e.word, query))
   const searching = query.trim() !== ''
+  const pageCount = Math.max(1, Math.ceil(visible.length / PAGE_SIZE))
+  // Clamped so deleting the last entry on a page doesn't strand you on an empty one.
+  const currentPage = Math.min(page, pageCount - 1)
+  const firstShown = currentPage * PAGE_SIZE
+  const pageEntries = visible.slice(firstShown, firstShown + PAGE_SIZE)
 
   async function saved(): Promise<void> {
     setFormFor(null)
@@ -67,11 +75,13 @@ export function Library(): React.JSX.Element {
   function search(event: React.FormEvent): void {
     event.preventDefault()
     setQuery(draftQuery)
+    setPage(0)
   }
 
   function clearSearch(): void {
     setDraftQuery('')
     setQuery('')
+    setPage(0)
   }
 
   function clearMessages(): void {
@@ -128,22 +138,31 @@ export function Library(): React.JSX.Element {
       <ListsPanel
         lists={lists}
         selectedId={selected ? selected.id : null}
-        onSelect={setSelectedListId}
+        onSelect={(id) => {
+          setSelectedListId(id)
+          setPage(0)
+        }}
         onChanged={reload}
       />
       <main>
-        <h2>{selected ? selected.name : 'All entries'}</h2>
+        <header className="page-head">
+          <h2>{selected ? selected.name : 'All entries'}</h2>
+          <p className="subtitle">
+            {plural(inScope.length, 'word', 'words')}
+            {lists.length > 0 && !selected ? ` across ${plural(lists.length, 'list', 'lists')}` : ''}
+          </p>
+        </header>
         <div className="toolbar">
           <button type="button" className="primary" onClick={() => setFormFor('new')}>
             Add an entry
           </button>
-          <button type="button" onClick={() => void importCsv()}>
+          <button type="button" className="secondary" onClick={() => void importCsv()}>
             Import CSV
           </button>
-          <button type="button" onClick={() => void exportCsv()}>
+          <button type="button" className="secondary" onClick={() => void exportCsv()}>
             Export CSV
           </button>
-          <button type="button" onClick={() => setShowDictionary(true)}>
+          <button type="button" className="secondary" onClick={() => setShowDictionary(true)}>
             Import from a Plover dictionary
           </button>
         </div>
@@ -182,7 +201,10 @@ export function Library(): React.JSX.Element {
         </form>
         <div className="kind-filter">
           <label htmlFor="entry-kind">Show</label>
-          <select id="entry-kind" value={kind} onChange={(e) => setKind(e.target.value as EntryKind)}>
+          <select id="entry-kind" value={kind} onChange={(e) => {
+              setKind(e.target.value as EntryKind)
+              setPage(0)
+            }}>
             <option value="all">Words and briefs</option>
             <option value="words">Words only</option>
             <option value="briefs">Briefs only</option>
@@ -194,7 +216,7 @@ export function Library(): React.JSX.Element {
           </p>
         )}
         <EntryList
-          entries={visible}
+          entries={pageEntries}
           lists={lists}
           emptyText={
             searching
@@ -206,6 +228,31 @@ export function Library(): React.JSX.Element {
           onEdit={setFormFor}
           onChanged={reload}
         />
+        {pageCount > 1 && (
+          <nav className="pager" aria-label="Pages">
+            <button
+              type="button"
+              disabled={currentPage === 0}
+              onClick={() => setPage(currentPage - 1)}
+            >
+              Previous page
+            </button>
+            <span>
+              Page {currentPage + 1} of {pageCount}
+              <span className="hint">
+                {' '}
+                · {firstShown + 1}–{firstShown + pageEntries.length} of {visible.length}
+              </span>
+            </span>
+            <button
+              type="button"
+              disabled={currentPage + 1 >= pageCount}
+              onClick={() => setPage(currentPage + 1)}
+            >
+              Next page
+            </button>
+          </nav>
+        )}
       </main>
     </div>
   )

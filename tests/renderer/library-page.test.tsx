@@ -229,3 +229,21 @@ describe('searching the library', () => {
     expect(await screen.findByText(/No entries yet\. Choose “Add an entry”/)).toBeInTheDocument()
   })
 })
+
+describe('paging', () => {
+  it('splits a long library into pages and keeps the search across them', async () => {
+    const user = setup()
+    for (let i = 0; i < 30; i++) t.repo.addEntry(`word${String(i).padStart(2, '0')}`, [['KAT']])
+    t.repo.addEntry('zebra', [['KAT']])
+    render(<Library />)
+    await screen.findByText('word00')
+    expect(shownWords()).toHaveLength(25)
+    expect(screen.getByText(/Page 1 of 2/)).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Next page' }))
+    expect(shownWords()).toHaveLength(6)
+    expect(screen.getByRole('button', { name: 'Next page' })).toBeDisabled()
+    await user.type(screen.getByLabelText('Search'), 'zebra{Enter}')
+    expect(shownWords()).toEqual(['zebra'])
+    expect(screen.queryByRole('navigation', { name: 'Pages' })).toBeNull()
+  })
+})
