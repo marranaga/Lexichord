@@ -1,6 +1,7 @@
 import type { Entry, EntryKind, List } from '../core/library/types'
 import type { DictWord } from '../core/io/plover'
 import type { Attempt, Card } from '../core/quiz/session'
+import type { QuizRun, QuizRunInput, SavedQuizRun, WordStat } from '../core/quiz/stats'
 import type { Outline, Stroke } from '../core/steno/keys'
 import type { DeviceStatus } from '../core/steno/source'
 
@@ -80,6 +81,12 @@ export interface LexichordHandlers {
     kind?: EntryKind
   ): Promise<Result<Card[]>>
   recordAttempt(attempt: Attempt): Promise<Result<void>>
+  /** Saves a finished quiz run; a run with no words is refused (`invalid_run`). */
+  saveQuizRun(run: QuizRunInput): Promise<Result<SavedQuizRun>>
+  /** Every saved run, newest first (at most 500). */
+  listQuizRuns(): Promise<Result<QuizRun[]>>
+  /** Attempts and accuracy for every entry that has been tested at least once. */
+  wordStats(): Promise<Result<WordStat[]>>
   /** Opens a file dialog and imports the chosen CSV; the value is null if the user cancels. */
   importCsvFile(): Promise<Result<ImportSummary | null>>
   /** Saves a list (or the whole library for null) as CSV through a save dialog. */
@@ -116,6 +123,9 @@ const HANDLER_SET: Record<keyof LexichordHandlers, true> = {
   setMembership: true,
   cardsForQuiz: true,
   recordAttempt: true,
+  saveQuizRun: true,
+  listQuizRuns: true,
+  wordStats: true,
   importCsvFile: true,
   exportCsvFile: true,
   ploverLoad: true,

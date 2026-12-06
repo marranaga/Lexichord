@@ -47,6 +47,53 @@ describe('createHandlers', () => {
     expect(await handlers.listLists()).toEqual({ ok: true, value: [list.value] })
   })
 
+  it('saves quiz runs and returns runs and word stats as plain data', async () => {
+    const { handlers } = setup()
+    const added = await handlers.addEntry('cat', [['KAT']])
+    if (!added.ok) throw new Error('setup failed')
+    await handlers.recordAttempt({
+      entryId: added.value.id,
+      correct: true,
+      revealed: false,
+      elapsedMs: 10
+    })
+    const saved = await handlers.saveQuizRun({
+      startedAt: '2026-01-01T00:00:00.000Z',
+      mode: 'timed',
+      durationSec: 60,
+      listId: null,
+      kind: 'all',
+      wordsShown: 1,
+      correct: 1,
+      missed: 0,
+      elapsedMs: 60000
+    })
+    expect(saved).toMatchObject({ ok: true, value: { isBest: false, run: { score: 1 } } })
+    expect(wire(saved)).toEqual(saved)
+    const runs = await handlers.listQuizRuns()
+    expect(runs).toMatchObject({ ok: true, value: [{ correct: 1, durationSec: 60 }] })
+    expect(await handlers.wordStats()).toMatchObject({
+      ok: true,
+      value: [{ word: 'cat', attempts: 1, accuracy: 1 }]
+    })
+  })
+
+  it('refuses to save a quiz run with no words', async () => {
+    const { handlers } = setup()
+    const result = await handlers.saveQuizRun({
+      startedAt: '2026-01-01T00:00:00.000Z',
+      mode: 'timed',
+      durationSec: 60,
+      listId: null,
+      kind: 'all',
+      wordsShown: 0,
+      correct: 0,
+      missed: 0,
+      elapsedMs: 1000
+    })
+    expect(result).toMatchObject({ ok: false, code: 'invalid_run' })
+  })
+
   it('turns a repo error into a failed result instead of rejecting', async () => {
     const { handlers } = setup()
     await handlers.addEntry('cat', [['KAT']])

@@ -72,6 +72,9 @@ export function createHandlers({ repo, device, files, now }: IpcDeps): Lexichord
     cardsForQuiz: (listId, onlyDue, limit, kind) =>
       guard(() => repo.cardsForQuiz(listId, now(), onlyDue, limit, kind)),
     recordAttempt: (attempt) => guard(() => repo.recordAttempt(attempt, now())),
+    saveQuizRun: (run) => guard(() => repo.saveQuizRun(run)),
+    listQuizRuns: () => guard(() => repo.listQuizRuns()),
+    wordStats: () => guard(() => repo.wordStats()),
     importCsvFile: () =>
       guard(async () => {
         const text = await files.openText()
