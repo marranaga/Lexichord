@@ -5,6 +5,8 @@ import type { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import { openDatabase } from '../../../src/main/db/schema'
 import { LibraryError, LibraryRepo } from '../../../src/main/db/repo'
+import type { Attempt } from '../../../src/core/quiz/session'
+import type { QuizRunInput } from '../../../src/core/quiz/stats'
 
 const open: DatabaseSync[] = []
 const dirs: string[] = []
@@ -175,7 +177,9 @@ describe('briefs', () => {
     repo.addEntry('cat', [['KAT']])
     repo.addEntry('as soon as possible', [['A', 'SPA']], [], true)
     const words = (kind: 'all' | 'words' | 'briefs') =>
-      repo.cardsForQuiz(null, new Date('2026-01-01T00:00:00.000Z'), false, 10, kind).map((c) => c.word)
+      repo
+        .cardsForQuiz(null, new Date('2026-01-01T00:00:00.000Z'), false, 10, kind)
+        .map((c) => c.word)
     expect(words('all')).toEqual(['cat', 'as soon as possible'])
     expect(words('words')).toEqual(['cat'])
     expect(words('briefs')).toEqual(['as soon as possible'])
@@ -188,6 +192,7 @@ describe('briefs', () => {
     const first = setup(path)
     first.repo.addEntry('cat', [['KAT']])
     first.db.exec('ALTER TABLE entries DROP COLUMN is_brief')
+    first.db.exec('DROP TABLE quiz_runs')
     first.db.exec('PRAGMA user_version = 1')
     first.db.close()
     const second = setup(path)
@@ -366,6 +371,114 @@ describe('persistence', () => {
     const path = join(dir, 'lexichord.db')
     setup(path).db.close()
     const { db } = setup(path)
-    expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: 2 })
+    expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: 3 })
+  })
+})
+
+describe('quiz runs', () => {
+  const run = (over: Partial<QuizRunInput> = {}): QuizRunInput => ({
+    startedAt: '2026-01-01T00:00:00.000Z',
+    mode: 'timed',
+    durationSec: 60,
+    listId: null,
+    kind: 'all',
+    wordsShown: 4,
+    correct: 3,
+    missed: 1,
+    elapsedMs: 30000,
+    ...over
+  })
+
+  it('upgrades a version-2 database and keeps its data', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'lexichord-'))
+    dirs.push(dir)
+    const path = join(dir, 'v2.db')
+    const first = setup(path)
+    first.repo.addEntry('cat', [['KAT']])
+    first.db.exec('DROP TABLE quiz_runs')
+    first.db.exec('PRAGMA user_version = 2')
+    first.db.close()
+    const second = setup(path)
+    expect(second.repo.listEntries().map((e) => e.word)).toEqual(['cat'])
+    expect(second.repo.listQuizRuns()).toEqual([])
+    expect(second.db.prepare('PRAGMA user_version').get()).toEqual({ user_version: 3 })
+  })
+
+  it('computes score and perMinute, and the first run of a duration is not a best', () => {
+    const { repo } = setup()
+    const saved = repo.saveQuizRun(run())
+    expect(saved.isBest).toBe(false)
+    expect(saved.run).toMatchObject({ score: 2.25, perMinute: 6, correct: 3, missed: 1 })
+  })
+
+  it('marks a run best only when strictly higher than every earlier run of that duration', () => {
+    const { repo } = setup()
+    repo.saveQuizRun(run())
+    expect(repo.saveQuizRun(run({ correct: 5, missed: 0, wordsShown: 5 })).isBest).toBe(true)
+    expect(repo.saveQuizRun(run({ correct: 5, missed: 0, wordsShown: 5 })).isBest).toBe(false)
+    expect(
+      repo.saveQuizRun(run({ durationSec: 300, correct: 50, missed: 0, wordsShown: 50 })).isBest
+    ).toBe(false)
+  })
+
+  it('lists runs newest first', () => {
+    const { repo } = setup()
+    repo.saveQuizRun(
+      run({ startedAt: '2026-01-01T00:00:00.000Z', correct: 1, missed: 0, wordsShown: 1 })
+    )
+    repo.saveQuizRun(run({ startedAt: '2026-01-02T00:00:00.000Z' }))
+    expect(repo.listQuizRuns().map((r) => r.startedAt)).toEqual([
+      '2026-01-02T00:00:00.000Z',
+      '2026-01-01T00:00:00.000Z'
+    ])
+  })
+
+  it('keeps a run with a null list after its list is deleted', () => {
+    const { repo } = setup()
+    const list = repo.createList('Common')
+    repo.saveQuizRun(run({ listId: list.id }))
+    repo.deleteList(list.id)
+    expect(repo.listQuizRuns()[0].listId).toBeNull()
+  })
+
+  it('rejects a run with no words or negative counts', () => {
+    const { repo } = setup()
+    expect(codeOf(() => repo.saveQuizRun(run({ wordsShown: 0, correct: 0, missed: 0 })))).toBe(
+      'invalid_run'
+    )
+    expect(codeOf(() => repo.saveQuizRun(run({ missed: -1 })))).toBe('invalid_run')
+    expect(repo.listQuizRuns()).toEqual([])
+  })
+})
+
+describe('word stats', () => {
+  const at = (day: number): Date => new Date(`2026-01-0${day}T00:00:00.000Z`)
+  const attempt = (entryId: number, correct: boolean): Attempt => ({
+    entryId,
+    correct,
+    revealed: false,
+    elapsedMs: 100
+  })
+
+  it('counts attempts and accuracy per entry and leaves out untested entries', () => {
+    const { repo } = setup()
+    const cat = repo.addEntry('cat', [['KAT']])
+    repo.addEntry('dog', [['TKOG']])
+    repo.recordAttempt(attempt(cat.id, true), at(1))
+    repo.recordAttempt(attempt(cat.id, false), at(2))
+    repo.recordAttempt(attempt(cat.id, true), at(3))
+    const stats = repo.wordStats()
+    expect(stats).toHaveLength(1)
+    expect(stats[0]).toMatchObject({ entryId: cat.id, word: 'cat', attempts: 3, correct: 2 })
+    expect(stats[0].accuracy).toBeCloseTo(2 / 3)
+    expect(stats[0].lastTestedAt).toBe(at(3).toISOString())
+  })
+
+  it('drops a deleted entry', () => {
+    const { repo } = setup()
+    const cat = repo.addEntry('cat', [['KAT']])
+    repo.recordAttempt(attempt(cat.id, true), at(1))
+    repo.deleteEntry(cat.id)
+    expect(repo.wordStats()).toEqual([])
   })
 })

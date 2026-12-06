@@ -1,6 +1,14 @@
 import type { DatabaseSync } from 'node:sqlite'
 import type { Entry, EntryKind, List } from '../../core/library/types'
 import type { Attempt, Card } from '../../core/quiz/session'
+import {
+  perMinute,
+  score,
+  type QuizRun,
+  type QuizRunInput,
+  type SavedQuizRun,
+  type WordStat
+} from '../../core/quiz/stats'
 import { schedule, type SrsState } from '../../core/srs/scheduler'
 import { formatOutline, parseOutline, parseStroke, type Outline } from '../../core/steno/keys'
 
@@ -12,6 +20,7 @@ export type LibraryErrorCode =
   | 'duplicate_list'
   | 'empty_name'
   | 'not_found'
+  | 'invalid_run'
 
 export class LibraryError extends Error {
   constructor(
@@ -220,6 +229,114 @@ export class LibraryRepo {
         )
         .run(attempt.entryId, next.ease, next.intervalDays, next.reps, next.dueAt)
     })
+  }
+
+  /** Stores a finished quiz run with its computed score; `isBest` says it beat every earlier run of the same duration. */
+  saveQuizRun(input: QuizRunInput): SavedQuizRun {
+    const counts = [input.wordsShown, input.correct, input.missed, input.elapsedMs]
+    if (input.wordsShown < 1 || counts.some((n) => !Number.isFinite(n) || n < 0)) {
+      throw new LibraryError(
+        'invalid_run',
+        'A quiz run needs at least one word and no negative counts'
+      )
+    }
+    return this.tx(() => {
+      const runScore = score(input.correct, input.missed)
+      const rate = perMinute(input.correct, input.elapsedMs)
+      const previous =
+        input.durationSec === null
+          ? null
+          : (
+              this.db
+                .prepare('SELECT MAX(score) AS best FROM quiz_runs WHERE duration_sec = ?')
+                .get(input.durationSec) as { best: number | null }
+            ).best
+      const { lastInsertRowid } = this.db
+        .prepare(
+          `INSERT INTO quiz_runs (started_at, mode, duration_sec, list_id, kind, words_shown,
+             correct, missed, score, per_minute, elapsed_ms)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(
+          input.startedAt,
+          input.mode,
+          input.durationSec,
+          input.listId,
+          input.kind,
+          input.wordsShown,
+          input.correct,
+          input.missed,
+          runScore,
+          rate,
+          Math.round(input.elapsedMs)
+        )
+      const run: QuizRun = {
+        ...input,
+        id: Number(lastInsertRowid),
+        score: runScore,
+        perMinute: rate
+      }
+      return { run, isBest: previous !== null && runScore > previous }
+    })
+  }
+
+  /** Newest first, at most 500. */
+  listQuizRuns(): QuizRun[] {
+    const rows = this.db
+      .prepare('SELECT * FROM quiz_runs ORDER BY started_at DESC, id DESC LIMIT 500')
+      .all() as unknown as {
+      id: number
+      started_at: string
+      mode: QuizRun['mode']
+      duration_sec: number | null
+      list_id: number | null
+      kind: QuizRun['kind']
+      words_shown: number
+      correct: number
+      missed: number
+      score: number
+      per_minute: number
+      elapsed_ms: number
+    }[]
+    return rows.map((r) => ({
+      id: r.id,
+      startedAt: r.started_at,
+      mode: r.mode,
+      durationSec: r.duration_sec,
+      listId: r.list_id,
+      kind: r.kind,
+      wordsShown: r.words_shown,
+      correct: r.correct,
+      missed: r.missed,
+      score: r.score,
+      perMinute: r.per_minute,
+      elapsedMs: r.elapsed_ms
+    }))
+  }
+
+  /** Every entry tested at least once, with its attempt count and accuracy. */
+  wordStats(): WordStat[] {
+    const rows = this.db
+      .prepare(
+        `SELECT e.id, e.word, COUNT(*) AS attempts, SUM(a.correct) AS correct, MAX(a.at) AS last_at
+         FROM attempts a JOIN entries e ON e.id = a.entry_id
+         GROUP BY e.id ORDER BY e.word`
+      )
+      .all() as unknown as {
+      id: number
+      word: string
+      attempts: number
+      correct: number
+      last_at: string
+    }[]
+    return rows.map((r) => ({
+      entryId: r.id,
+      word: r.word,
+      attempts: r.attempts,
+      correct: r.correct,
+      accuracy: r.correct / r.attempts,
+      lastTestedAt: r.last_at
+    }))
   }
 
   getSetting(key: string): string | null {

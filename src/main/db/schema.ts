@@ -42,7 +42,24 @@ const MIGRATIONS: readonly string[] = [
     value TEXT NOT NULL
   );
   `,
-  'ALTER TABLE entries ADD COLUMN is_brief INTEGER NOT NULL DEFAULT 0'
+  'ALTER TABLE entries ADD COLUMN is_brief INTEGER NOT NULL DEFAULT 0',
+  `
+  CREATE TABLE quiz_runs (
+    id INTEGER PRIMARY KEY,
+    started_at TEXT NOT NULL,
+    mode TEXT NOT NULL,
+    duration_sec INTEGER,
+    list_id INTEGER REFERENCES lists(id) ON DELETE SET NULL,
+    kind TEXT NOT NULL,
+    words_shown INTEGER NOT NULL,
+    correct INTEGER NOT NULL,
+    missed INTEGER NOT NULL,
+    score REAL NOT NULL,
+    per_minute REAL NOT NULL,
+    elapsed_ms INTEGER NOT NULL
+  );
+  CREATE INDEX quiz_runs_by_duration ON quiz_runs (duration_sec, score DESC);
+  `
 ]
 
 export function migrate(db: DatabaseSync): void {
