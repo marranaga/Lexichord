@@ -28,7 +28,7 @@ afterEach(() => {
 /** Starts a deterministic (unshuffled) quiz. */
 async function start(user: User, options: { mode?: string } = {}) {
   await screen.findByRole('button', { name: 'Start quiz' })
-  if (options.mode) await user.selectOptions(screen.getByLabelText('Mode'), options.mode)
+  await user.selectOptions(screen.getByLabelText('Mode'), options.mode ?? 'smart')
   await user.click(screen.getByLabelText('Shuffle'))
   await user.click(screen.getByRole('button', { name: 'Start quiz' }))
 }
@@ -174,7 +174,8 @@ describe('Quiz: setup', () => {
     )
     const user = userEvent.setup()
     render(<Quiz />)
-    expect(await screen.findByLabelText('Only entries that are due')).toBeChecked()
+    await user.selectOptions(await screen.findByLabelText('Mode'), 'sequential')
+    expect(screen.getByLabelText('Only entries that are due')).toBeChecked()
     await start(user, { mode: 'sequential' })
     expect(await screen.findByRole('heading', { name: 'dog' })).toBeInTheDocument()
     await stroke('TKOG')
@@ -197,7 +198,7 @@ describe('Quiz: setup', () => {
   it('caps the session at the chosen length', async () => {
     const user = userEvent.setup()
     render(<Quiz />)
-    await screen.findByRole('button', { name: 'Start quiz' })
+    await user.selectOptions(await screen.findByLabelText('Mode'), 'sequential')
     await user.clear(screen.getByLabelText('Session length'))
     await user.type(screen.getByLabelText('Session length'), '1')
     await start(user, { mode: 'sequential' })
@@ -206,13 +207,101 @@ describe('Quiz: setup', () => {
     expect(screen.getByRole('heading', { name: 'Session complete' })).toBeInTheDocument()
   })
 
-  it('shows the time limit only for the timed drill', async () => {
+  it('defaults to a one-minute timed quiz that includes words that are not due', async () => {
     const user = userEvent.setup()
     render(<Quiz />)
     await screen.findByRole('button', { name: 'Start quiz' })
-    expect(screen.queryByLabelText('Time limit (seconds)')).not.toBeInTheDocument()
-    await user.selectOptions(screen.getByLabelText('Mode'), 'timed')
-    expect(screen.getByLabelText('Time limit (seconds)')).toBeInTheDocument()
+    expect(screen.getByLabelText('Mode')).toHaveValue('timed')
+    expect(screen.getByLabelText('Duration (minutes)')).toHaveValue(1)
+    expect(screen.getByLabelText('Only entries that are due')).not.toBeChecked()
+    expect(screen.queryByLabelText('Session length')).not.toBeInTheDocument()
+    await user.selectOptions(screen.getByLabelText('Mode'), 'sequential')
+    expect(screen.getByLabelText('Session length')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Duration (minutes)')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Only entries that are due')).toBeChecked()
+  })
+})
+
+describe('Quiz: timed runs', () => {
+  it('saves a finished run and shows its score and rate', async () => {
+    const user = userEvent.setup()
+    render(<Quiz />)
+    await start(user, { mode: 'timed' })
+    await screen.findByRole('heading', { name: 'cat' })
+    await stroke('KAT')
+    await stroke('TKOG')
+    await stroke('SUPB')
+    await user.click(screen.getByRole('button', { name: 'Reveal answer' })) // cat again: a miss
+    await user.click(screen.getByRole('button', { name: 'End session' }))
+    expect(await screen.findByText('Score: 2.25')).toBeInTheDocument()
+    expect(screen.getByText('Words shown: 4')).toBeInTheDocument()
+    expect(screen.getByText(/^Correct per minute: /)).toBeInTheDocument()
+    await vi.waitFor(() =>
+      expect(t.repo.listQuizRuns()[0]).toMatchObject({
+        mode: 'timed',
+        durationSec: 60,
+        correct: 3,
+        missed: 1,
+        score: 2.25
+      })
+    )
+  })
+
+  it('keeps cycling a three-word list past three words', async () => {
+    const user = userEvent.setup()
+    render(<Quiz />)
+    await start(user, { mode: 'timed' })
+    await screen.findByRole('heading', { name: 'cat' })
+    await stroke('KAT')
+    await stroke('TKOG')
+    await stroke('SUPB')
+    expect(word('cat')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Session complete' })).not.toBeInTheDocument()
+  })
+
+  it('clamps a duration over an hour to 60 minutes', async () => {
+    const user = userEvent.setup()
+    render(<Quiz />)
+    await screen.findByRole('button', { name: 'Start quiz' })
+    await user.clear(screen.getByLabelText('Duration (minutes)'))
+    await user.type(screen.getByLabelText('Duration (minutes)'), '90')
+    await user.click(screen.getByLabelText('Shuffle'))
+    await user.click(screen.getByRole('button', { name: 'Start quiz' }))
+    await screen.findByRole('heading', { name: 'cat' })
+    expect(screen.getByText(/Time left: 60:00/)).toBeInTheDocument()
+    await stroke('KAT')
+    await user.click(screen.getByRole('button', { name: 'End session' }))
+    await vi.waitFor(() => expect(t.repo.listQuizRuns()[0]?.durationSec).toBe(3600))
+  })
+
+  it('saves nothing when the run ends with no attempts', async () => {
+    const user = userEvent.setup()
+    render(<Quiz />)
+    await start(user, { mode: 'timed' })
+    await screen.findByRole('heading', { name: 'cat' })
+    await user.click(screen.getByRole('button', { name: 'End session' }))
+    expect(await screen.findByRole('heading', { name: 'Session complete' })).toBeInTheDocument()
+    expect(screen.getByText('Score: 0')).toBeInTheDocument()
+    expect(t.repo.listQuizRuns()).toEqual([])
+  })
+
+  it('announces a new best only when a later run beats the earlier one', async () => {
+    const user = userEvent.setup()
+    render(<Quiz />)
+    await start(user, { mode: 'timed' })
+    await screen.findByRole('heading', { name: 'cat' })
+    await stroke('KAT')
+    await user.click(screen.getByRole('button', { name: 'End session' }))
+    await vi.waitFor(() => expect(t.repo.listQuizRuns()).toHaveLength(1))
+    expect(screen.queryByText(/New best/)).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'New session' }))
+    await start(user, { mode: 'timed' })
+    await screen.findByRole('heading', { name: 'dog' }) // cat was just answered, so it is last
+    await stroke('TKOG')
+    await stroke('SUPB')
+    await user.click(screen.getByRole('button', { name: 'End session' }))
+    expect(await screen.findByText('New best for 1 minute runs!')).toBeInTheDocument()
   })
 })
 
@@ -250,17 +339,12 @@ describe('Quiz: summary and timing', () => {
   it('ends a timed drill when the time runs out, even with no strokes', async () => {
     const user = userEvent.setup()
     render(<Quiz />)
-    await screen.findByRole('button', { name: 'Start quiz' })
-    await user.selectOptions(screen.getByLabelText('Mode'), 'timed')
-    await user.clear(screen.getByLabelText('Time limit (seconds)'))
-    await user.type(screen.getByLabelText('Time limit (seconds)'), '5')
-    await user.click(screen.getByLabelText('Shuffle'))
-    await user.click(screen.getByRole('button', { name: 'Start quiz' }))
+    await start(user, { mode: 'timed' })
     await screen.findByRole('heading', { name: 'cat' })
-    expect(screen.getByText(/Time left: 0:0[45]/)).toBeInTheDocument()
+    expect(screen.getByText(/Time left: (1:00|0:59)/)).toBeInTheDocument()
 
     vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(new Date(Date.now() + 6000))
+    vi.setSystemTime(new Date(Date.now() + 61000))
     expect(await screen.findByRole('heading', { name: 'Session complete' })).toBeInTheDocument()
   })
 })

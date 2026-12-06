@@ -9,7 +9,8 @@ export interface QuizChoice {
   length: number
   onlyDue: boolean
   shuffle: boolean
-  timeLimitSec: number
+  /** Length of a timed quiz, 1 to 60. */
+  minutes: number
 }
 
 interface Props {
@@ -19,10 +20,12 @@ interface Props {
 }
 
 const MODE_LABELS: Record<Mode, string> = {
+  timed: 'Timed quiz (as many as you can)',
   smart: 'Smart queue (missed words come back)',
-  sequential: 'Sequential run',
-  timed: 'Timed drill'
+  sequential: 'Sequential run'
 }
+
+const MAX_MINUTES = 60
 
 /** A positive whole number from a text field, or the fallback when it is blank or invalid. */
 function positiveInt(text: string, fallback: number): number {
@@ -34,17 +37,23 @@ export function QuizSetup({ onStart, message }: Props): React.JSX.Element {
   const [lists, setLists] = useState<List[]>([])
   const [listId, setListId] = useState('')
   const [kind, setKind] = useState<EntryKind>('all')
-  const [mode, setMode] = useState<Mode>('smart')
+  const [mode, setMode] = useState<Mode>('timed')
   const [length, setLength] = useState('20')
-  const [onlyDue, setOnlyDue] = useState(true)
+  const [onlyDue, setOnlyDue] = useState(false)
   const [shuffle, setShuffle] = useState(true)
-  const [timeLimit, setTimeLimit] = useState('60')
+  const [minutes, setMinutes] = useState('1')
 
   useEffect(() => {
     void window.lexichord.listLists().then((result) => {
       if (result.ok) setLists(result.value)
     })
   }, [])
+
+  /** A timed quiz draws from every word, so only the other modes default to due words. */
+  function changeMode(next: Mode): void {
+    setMode(next)
+    setOnlyDue(next !== 'timed')
+  }
 
   function submit(event: React.FormEvent): void {
     event.preventDefault()
@@ -55,7 +64,7 @@ export function QuizSetup({ onStart, message }: Props): React.JSX.Element {
       length: positiveInt(length, 20),
       onlyDue,
       shuffle,
-      timeLimitSec: positiveInt(timeLimit, 60)
+      minutes: Math.min(MAX_MINUTES, positiveInt(minutes, 1))
     })
   }
 
@@ -80,7 +89,7 @@ export function QuizSetup({ onStart, message }: Props): React.JSX.Element {
       </select>
 
       <label htmlFor="quiz-mode">Mode</label>
-      <select id="quiz-mode" value={mode} onChange={(e) => setMode(e.target.value as Mode)}>
+      <select id="quiz-mode" value={mode} onChange={(e) => changeMode(e.target.value as Mode)}>
         {(Object.keys(MODE_LABELS) as Mode[]).map((m) => (
           <option key={m} value={m}>
             {MODE_LABELS[m]}
@@ -88,24 +97,26 @@ export function QuizSetup({ onStart, message }: Props): React.JSX.Element {
         ))}
       </select>
 
-      <label htmlFor="quiz-length">Session length</label>
-      <input
-        id="quiz-length"
-        type="number"
-        min={1}
-        value={length}
-        onChange={(e) => setLength(e.target.value)}
-      />
-
-      {mode === 'timed' && (
+      {mode === 'timed' ? (
         <>
-          <label htmlFor="quiz-time">Time limit (seconds)</label>
+          <label htmlFor="quiz-time">Duration (minutes)</label>
           <input
             id="quiz-time"
             type="number"
             min={1}
-            value={timeLimit}
-            onChange={(e) => setTimeLimit(e.target.value)}
+            value={minutes}
+            onChange={(e) => setMinutes(e.target.value)}
+          />
+        </>
+      ) : (
+        <>
+          <label htmlFor="quiz-length">Session length</label>
+          <input
+            id="quiz-length"
+            type="number"
+            min={1}
+            value={length}
+            onChange={(e) => setLength(e.target.value)}
           />
         </>
       )}

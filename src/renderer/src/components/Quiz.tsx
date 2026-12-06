@@ -7,8 +7,19 @@ import { QuizSummary } from './QuizSummary'
 type Summary = ReturnType<QuizSession['summary']>
 type Phase =
   | { kind: 'setup'; message?: string }
-  | { kind: 'running'; session: QuizSession }
-  | { kind: 'summary'; summary: Summary }
+  | { kind: 'running'; session: QuizSession; choice: QuizChoice; startedAt: string }
+  | {
+      kind: 'summary'
+      summary: Summary
+      /** Which run this summary is for, so a late save result lands on the right screen. */
+      runId: number
+      minutes: number | null
+      isBest: boolean | null
+      saveError: string | null
+    }
+
+/** A timed quiz draws from the whole pool, so it asks for more words than any library holds. */
+const WHOLE_POOL = 1_000_000
 
 const FEEDBACK = {
   correct: 'Correct!',
@@ -105,13 +116,13 @@ function QuizRunner({ session, onDone }: RunnerProps): React.JSX.Element {
   }
 
   const card = session.current()
-  const { correct, missed } = session.summary()
+  const { correct, missed, wordsShown } = session.summary()
   const timeLeft = session.timeLeftMs()
 
   return (
     <section className="quiz-run" aria-label="Quiz">
       <p className="quiz-progress">
-        Correct: {correct} · Missed: {missed}
+        Words shown: {wordsShown} · Correct: {correct} · Missed: {missed}
         {timeLeft !== null && <> · Time left: {formatTime(timeLeft)}</>}
       </p>
       <p>Stroke the outline for:</p>
@@ -133,12 +144,39 @@ function QuizRunner({ session, onDone }: RunnerProps): React.JSX.Element {
 
 export function Quiz(): React.JSX.Element {
   const [phase, setPhase] = useState<Phase>({ kind: 'setup' })
+  const runCounter = useRef(0)
+
+  /** Shows the summary at once, then saves the run (if it had any attempts) and updates the screen. */
+  function finishRun(running: Extract<Phase, { kind: 'running' }>, summary: Summary): void {
+    const { choice, startedAt } = running
+    const runId = ++runCounter.current
+    const minutes = choice.mode === 'timed' ? choice.minutes : null
+    setPhase({ kind: 'summary', summary, runId, minutes, isBest: null, saveError: null })
+    if (summary.total === 0) return
+    const update = (patch: { isBest?: boolean; saveError?: string }): void =>
+      setPhase((current) =>
+        current.kind === 'summary' && current.runId === runId ? { ...current, ...patch } : current
+      )
+    void window.lexichord
+      .saveQuizRun({
+        startedAt,
+        mode: choice.mode,
+        durationSec: minutes === null ? null : minutes * 60,
+        listId: choice.listId,
+        kind: choice.kind,
+        wordsShown: summary.wordsShown,
+        correct: summary.correct,
+        missed: summary.missed,
+        elapsedMs: summary.elapsedMs
+      })
+      .then((result) => update(result.ok ? { isBest: result.value.isBest } : { saveError: result.message }))
+  }
 
   async function start(choice: QuizChoice): Promise<void> {
     const result = await window.lexichord.cardsForQuiz(
       choice.listId,
       choice.onlyDue,
-      choice.length,
+      choice.mode === 'timed' ? WHOLE_POOL : choice.length,
       choice.kind
     )
     if (!result.ok) return setPhase({ kind: 'setup', message: result.message })
@@ -156,23 +194,31 @@ export function Quiz(): React.JSX.Element {
         cards: result.value,
         length: choice.length,
         shuffle: choice.shuffle,
-        timeLimitMs: choice.mode === 'timed' ? choice.timeLimitSec * 1000 : undefined
+        timeLimitMs: choice.mode === 'timed' ? choice.minutes * 60_000 : undefined
       },
       () => Date.now()
     )
-    setPhase({ kind: 'running', session })
+    setPhase({ kind: 'running', session, choice, startedAt: new Date().toISOString() })
   }
 
   if (phase.kind === 'running') {
     return (
       <QuizRunner
         session={phase.session}
-        onDone={(summary) => setPhase({ kind: 'summary', summary })}
+        onDone={(summary) => finishRun(phase, summary)}
       />
     )
   }
   if (phase.kind === 'summary') {
-    return <QuizSummary summary={phase.summary} onNewSession={() => setPhase({ kind: 'setup' })} />
+    return (
+      <QuizSummary
+        summary={phase.summary}
+        isBest={phase.isBest}
+        minutes={phase.minutes}
+        saveError={phase.saveError}
+        onNewSession={() => setPhase({ kind: 'setup' })}
+      />
+    )
   }
   return <QuizSetup message={phase.message} onStart={(choice) => void start(choice)} />
 }

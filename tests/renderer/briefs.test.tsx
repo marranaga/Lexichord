@@ -98,6 +98,7 @@ describe('briefs in the quiz setup', () => {
     const cards = vi.spyOn(t.api, 'cardsForQuiz')
     render(<Quiz />)
     await user.selectOptions(await screen.findByLabelText('Practise'), 'briefs')
+    await user.selectOptions(screen.getByLabelText('Mode'), 'smart')
     await user.click(screen.getByLabelText('Only entries that are due')) // include not-yet-due entries too
     await user.click(screen.getByRole('button', { name: 'Start quiz' }))
     await screen.findByRole('heading', { name: 'btw' })
@@ -109,7 +110,8 @@ describe('briefs in the quiz setup', () => {
     t.repo.addEntry('cat', [['KAT']])
     const cards = vi.spyOn(t.api, 'cardsForQuiz')
     render(<Quiz />)
-    await user.click(await screen.findByRole('button', { name: 'Start quiz' }))
+    await user.selectOptions(await screen.findByLabelText('Mode'), 'smart')
+    await user.click(screen.getByRole('button', { name: 'Start quiz' }))
     await vi.waitFor(() => expect(cards).toHaveBeenCalledWith(null, true, 20, 'all'))
   })
 })
