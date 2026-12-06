@@ -1,5 +1,6 @@
 import type { Outline, Stroke } from '../steno/keys'
 import { OutlineMatcher, type MatchResult } from '../steno/matcher'
+import { perMinute, score } from './stats'
 
 export interface Card {
   entryId: number
@@ -19,7 +20,7 @@ export type Mode = 'smart' | 'sequential' | 'timed'
 export interface SessionConfig {
   mode: Mode
   cards: Card[]
-  /** Maximum number of distinct cards in the session. */
+  /** Maximum number of distinct cards in the session. Ignored in timed mode, which uses the whole pool. */
   length: number
   shuffle: boolean
   timeLimitMs?: number
@@ -58,7 +59,8 @@ export class QuizSession {
     private readonly now: () => number
   ) {
     const ordered = config.shuffle ? shuffled(config.cards, config.rng ?? Math.random) : config.cards
-    this.queue = ordered.slice(0, Math.max(0, config.length))
+    this.queue =
+      config.mode === 'timed' ? [...ordered] : ordered.slice(0, Math.max(0, config.length))
     this.startedAt = now()
     this.beginCard()
   }
@@ -121,15 +123,29 @@ export class QuizSession {
     revealed: number
     /** Mean time to a correct answer in ms (paused time excluded), or null if none were correct. */
     averageCorrectMs: number | null
+    /** Cards answered or missed; the same as `total`. */
+    wordsShown: number
+    /** Time spent in the session in ms, paused time excluded. */
+    elapsedMs: number
+    /** Correct words weighted by accuracy. */
+    score: number
+    /** Correct words per minute of active time. */
+    perMinute: number
   } {
+    const elapsedMs = this.activeMs()
     const right = this.log.filter((a) => a.correct)
     const elapsed = right.reduce((sum, a) => sum + a.elapsedMs, 0)
+    const missed = this.log.length - right.length
     return {
       total: this.log.length,
       correct: right.length,
-      missed: this.log.length - right.length,
+      missed,
       revealed: this.log.filter((a) => a.revealed).length,
-      averageCorrectMs: right.length === 0 ? null : elapsed / right.length
+      averageCorrectMs: right.length === 0 ? null : elapsed / right.length,
+      wordsShown: this.log.length,
+      elapsedMs,
+      score: score(right.length, missed),
+      perMinute: perMinute(right.length, elapsedMs)
     }
   }
 
@@ -137,6 +153,15 @@ export class QuizSession {
   private activeMs(): number {
     const clock = this.pausedAt ?? this.now()
     return clock - this.startedAt - this.pausedTotal
+  }
+
+  /** A timed run never runs out of words: it deals the whole pool again, without repeating `last` first. */
+  private refill(last: Card): void {
+    const { cards, shuffle, rng } = this.config
+    this.queue = shuffle ? shuffled(cards, rng ?? Math.random) : [...cards]
+    if (this.queue.length > 1 && this.queue[0] === last) {
+      ;[this.queue[0], this.queue[1]] = [this.queue[1], this.queue[0]]
+    }
   }
 
   private beginCard(): void {
@@ -163,9 +188,11 @@ export class QuizSession {
 
   private advance(): void {
     const card = this.queue.shift()!
-    if (this.config.mode === 'smart' && this.missed) {
+    const requeues = this.config.mode === 'smart' || this.config.mode === 'timed'
+    if (requeues && this.missed) {
       this.queue.splice(Math.min(REQUEUE_GAP, this.queue.length), 0, card)
     }
+    if (this.config.mode === 'timed' && this.queue.length === 0) this.refill(card)
     this.beginCard()
   }
 }

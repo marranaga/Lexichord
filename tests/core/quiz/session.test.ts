@@ -70,7 +70,7 @@ describe('QuizSession: answering', () => {
     session.feed('KAT') // cat: correct
     session.reveal() // dog: revealed
     session.feed('KAT') // sun: wrong
-    expect(session.summary()).toEqual({
+    expect(session.summary()).toMatchObject({
       total: 3,
       correct: 1,
       missed: 2,
@@ -161,12 +161,107 @@ describe('QuizSession: modes', () => {
     expect(session.attempts()).toHaveLength(1)
   })
 
-  it('timed mode finishes early when the cards run out and never repeats a miss', () => {
-    const { session } = setup({ cards: [A, B], mode: 'timed', timeLimitMs: 60000 })
-    session.feed('TKOG')
+  it('timed mode keeps cycling past the pool size until the limit', () => {
+    const { session, clock } = setup({ cards: [A, B], mode: 'timed', timeLimitMs: 60000 })
+    const seen: string[] = []
+    for (let i = 0; i < 5; i++) {
+      const c = session.current()!
+      seen.push(c.word)
+      session.feed(c.outlines[0][0])
+    }
+    expect(seen).toEqual(['cat', 'dog', 'cat', 'dog', 'cat'])
+    expect(session.isFinished()).toBe(false)
+    clock.t = 60000
+    expect(session.isFinished()).toBe(true)
+  })
+
+  it('timed mode never shows the same card twice in a row when the pool has two or more cards', () => {
+    const values = [0.99, 0]
+    const rng = () => values.shift() ?? 0
+    const { session } = setup({
+      cards: [A, B],
+      mode: 'timed',
+      timeLimitMs: 60000,
+      shuffle: true,
+      rng
+    })
+    const seen: string[] = []
+    for (let i = 0; i < 6; i++) {
+      const c = session.current()!
+      seen.push(c.word)
+      session.feed(c.outlines[0][0])
+    }
+    seen.slice(1).forEach((w, i) => expect(w).not.toBe(seen[i]))
+  })
+
+  it('timed mode brings a missed card back after three others', () => {
+    const { session } = setup({ cards: [A, B, C, D, E], mode: 'timed', timeLimitMs: 60000 })
+    session.feed('TKOG') // miss A
+    session.feed('KAT')
+    const seen: string[] = []
+    for (let i = 0; i < 5; i++) {
+      const c = session.current()!
+      seen.push(c.word)
+      session.feed(c.outlines[0][0])
+    }
+    expect(seen).toEqual(['dog', 'sun', 'moon', 'cat', 'star'])
+  })
+
+  it('timed mode with a single card keeps presenting it', () => {
+    const { session } = setup({ cards: [A], mode: 'timed', timeLimitMs: 60000 })
+    for (let i = 0; i < 3; i++) {
+      expect(session.current()).toBe(A)
+      session.feed('KAT')
+    }
+    expect(session.isFinished()).toBe(false)
+  })
+
+  it('timed mode ignores config.length', () => {
+    const { session } = setup({ cards: [A, B, C], mode: 'timed', timeLimitMs: 60000, length: 1 })
+    const seen: string[] = []
+    for (let i = 0; i < 3; i++) {
+      const c = session.current()!
+      seen.push(c.word)
+      session.feed(c.outlines[0][0])
+    }
+    expect(seen).toEqual(['cat', 'dog', 'sun'])
+  })
+
+  it('timed mode with no cards is finished immediately', () => {
+    const { session } = setup({ cards: [], mode: 'timed', timeLimitMs: 60000 })
+    expect(session.isFinished()).toBe(true)
+    expect(session.current()).toBeNull()
+  })
+})
+
+describe('QuizSession: summary scoring', () => {
+  it('reports score, wordsShown, elapsedMs and perMinute', () => {
+    const { session, clock } = setup({ cards: [A, B, C, D], mode: 'timed', timeLimitMs: 60000 })
     session.feed('KAT')
     session.feed('TKOG')
-    expect(session.isFinished()).toBe(true)
+    session.feed('SUPB')
+    session.feed('KAT') // wrong for moon: miss
+    clock.t = 30000
+    const s = session.summary()
+    expect(s).toMatchObject({
+      wordsShown: 4,
+      total: 4,
+      correct: 3,
+      missed: 1,
+      elapsedMs: 30000,
+      score: 2.25,
+      perMinute: 6
+    })
+  })
+
+  it('excludes paused time from elapsedMs', () => {
+    const { session, clock } = setup({ cards: [A, B], mode: 'timed', timeLimitMs: 60000 })
+    clock.t = 10000
+    session.pause()
+    clock.t = 50000
+    session.resume()
+    clock.t = 60000
+    expect(session.summary().elapsedMs).toBe(20000)
   })
 })
 
