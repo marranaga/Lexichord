@@ -1,0 +1,17 @@
+{
+  "extends": "./tsconfig.web.json",
+  "include": [
+    "tests/renderer/**/*",
+    "src/renderer/src/**/*",
+    "src/preload/*.d.ts",
+    "src/core/**/*",
+    "src/shared/**/*",
+    "src/main/db/**/*",
+    "src/main/ipc.ts"
+  ],
+  "compilerOptions": {
+    "composite": true,
+    "types": ["node"],
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.test.tsbuildinfo"
+  }
+}

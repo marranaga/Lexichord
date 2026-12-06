@@ -1,0 +1,32 @@
+appId: com.lexichord.app
+productName: Lexichord
+copyright: Copyright © 2026 Michael Arranaga
+directories:
+  buildResources: build
+  output: dist
+# Ship only the built app; dependencies (serialport and its native prebuilds) are added automatically.
+files:
+  - out/**/*
+  - package.json
+  # serialport ships prebuilt bindings for every platform; this build only runs on 64-bit Windows.
+  - '!**/node_modules/@serialport/bindings-cpp/prebuilds/{android-arm,android-arm64,darwin-x64+arm64,linux-arm,linux-arm64,linux-x64,win32-arm64,win32-ia32}/**'
+asar: true
+# The serialport native binding must live outside the asar archive to be loaded.
+asarUnpack:
+  - '**/*.node'
+  - node_modules/@serialport/bindings-cpp/prebuilds/**
+npmRebuild: false
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  executableName: Lexichord
+nsis:
+  artifactName: Lexichord-Setup-${version}.${ext}
+  shortcutName: Lexichord
+  uninstallDisplayName: Lexichord
+  createDesktopShortcut: always
+  # Per-user install: no administrator prompt, and the library lives in the user's own profile.
+  perMachine: false
+# No auto-update and no publish target: Lexichord makes no network calls (REQUIREMENTS §5 Privacy).
