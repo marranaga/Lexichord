@@ -83,7 +83,7 @@ export interface LexichordHandlers {
   recordAttempt(attempt: Attempt): Promise<Result<void>>
   /** Saves a finished quiz run; a run with no words is refused (`invalid_run`). */
   saveQuizRun(run: QuizRunInput): Promise<Result<SavedQuizRun>>
-  /** Every saved run, newest first (at most 500). */
+  /** Newest first: the latest 500 runs, plus the ten best of each duration. */
   listQuizRuns(): Promise<Result<QuizRun[]>>
   /** Attempts and accuracy for every entry that has been tested at least once. */
   wordStats(): Promise<Result<WordStat[]>>

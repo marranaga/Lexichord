@@ -189,10 +189,12 @@ export class QuizSession {
   private advance(): void {
     const card = this.queue.shift()!
     const requeues = this.config.mode === 'smart' || this.config.mode === 'timed'
-    if (requeues && this.missed) {
+    if (this.config.mode === 'timed' && this.queue.length === 0) {
+      // The new deal already holds this card, so a miss needs no re-queue here.
+      this.refill(card)
+    } else if (requeues && this.missed) {
       this.queue.splice(Math.min(REQUEUE_GAP, this.queue.length), 0, card)
     }
-    if (this.config.mode === 'timed' && this.queue.length === 0) this.refill(card)
     this.beginCard()
   }
 }

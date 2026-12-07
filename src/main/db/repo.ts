@@ -280,10 +280,22 @@ export class LibraryRepo {
     })
   }
 
-  /** Newest first, at most 500. */
+  /** Newest first: the latest 500 runs, plus the ten best of each duration however old. */
   listQuizRuns(): QuizRun[] {
     const rows = this.db
-      .prepare('SELECT * FROM quiz_runs ORDER BY started_at DESC, id DESC LIMIT 500')
+      .prepare(
+        `SELECT * FROM quiz_runs
+         WHERE id IN (SELECT id FROM quiz_runs ORDER BY started_at DESC, id DESC LIMIT 500)
+            OR id IN (
+              SELECT id FROM (
+                SELECT id, ROW_NUMBER() OVER (
+                  PARTITION BY duration_sec ORDER BY score DESC, started_at DESC, id DESC
+                ) AS place
+                FROM quiz_runs WHERE duration_sec IS NOT NULL
+              ) WHERE place <= 10
+            )
+         ORDER BY started_at DESC, id DESC`
+      )
       .all() as unknown as {
       id: number
       started_at: string

@@ -177,7 +177,7 @@ describe('QuizSession: modes', () => {
 
   it('timed mode never shows the same card twice in a row when the pool has two or more cards', () => {
     const values = [0.99, 0]
-    const rng = () => values.shift() ?? 0
+    const rng = (): number => values.shift() ?? 0
     const { session } = setup({
       cards: [A, B],
       mode: 'timed',
@@ -205,6 +205,14 @@ describe('QuizSession: modes', () => {
       session.feed(c.outlines[0][0])
     }
     expect(seen).toEqual(['dog', 'sun', 'moon', 'cat', 'star'])
+  })
+
+  it('timed mode does not repeat at once a card missed at the end of a cycle', () => {
+    const { session } = setup({ cards: [A, B], mode: 'timed', timeLimitMs: 60000 })
+    session.feed('KAT') // cat correct; dog is the last card of the cycle
+    session.feed('KAT') // wrong for dog
+    session.feed('TKOG')
+    expect(session.current()).toBe(A)
   })
 
   it('timed mode with a single card keeps presenting it', () => {

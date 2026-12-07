@@ -433,6 +433,17 @@ describe('quiz runs', () => {
     ])
   })
 
+  it('still lists an old best score after more than 500 newer runs', () => {
+    const { repo } = setup()
+    repo.saveQuizRun(run({ startedAt: '2025-01-01T00:00:00.000Z', correct: 99, missed: 0, wordsShown: 99 }))
+    repo.batch(() => {
+      for (let i = 0; i < 501; i++) repo.saveQuizRun(run())
+    })
+    const runs = repo.listQuizRuns()
+    expect(runs.some((r) => r.score === 99)).toBe(true)
+    expect(runs.at(-1)?.score).toBe(99) // still newest first
+  })
+
   it('keeps a run with a null list after its list is deleted', () => {
     const { repo } = setup()
     const list = repo.createList('Common')
