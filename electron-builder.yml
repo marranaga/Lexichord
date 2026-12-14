@@ -21,6 +21,9 @@ win:
     - target: nsis
       arch:
         - x64
+    - target: portable
+      arch:
+        - x64
   executableName: Lexichord
 nsis:
   artifactName: Lexichord-Setup-${version}.${ext}
@@ -29,4 +32,7 @@ nsis:
   createDesktopShortcut: always
   # Per-user install: no administrator prompt, and the library lives in the user's own profile.
   perMachine: false
+portable:
+  # Single self-extracting exe; no install step. Data still lives in the user's profile (userData), not beside the exe.
+  artifactName: Lexichord-Portable-${version}.${ext}
 # No auto-update and no publish target: Lexichord makes no network calls (REQUIREMENTS §5 Privacy).
