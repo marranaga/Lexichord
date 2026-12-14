@@ -5,6 +5,7 @@
   "productName": "Lexichord",
   "main": "./out/main/index.js",
   "author": "Michael Arranaga",
+  "license": "MIT",
   "scripts": {
     "test": "vitest run",
     "format": "prettier --write .",
